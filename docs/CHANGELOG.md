@@ -308,3 +308,22 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Checked:** format, type check, 941 unit tests (934 under Jest in the build), the package checker, `npm run build` (package version 1.0.6.0 confirmed inside the `.sppkg`), 181 browser checks, no browser errors, no em or en dashes.
 - **Unverified, to be checked at the Test flow:** the `isInt`/`substring` year expression, and that the link opens for the person who files.
 
+## 2026-11-30. Version 1.0.7.0: Start from a receipt (P-066)
+
+- **Read (outside systems):** none. Max attached four real order PDFs to the chat; they were read on this computer only (text extraction, page images, the app's own reader) and were not committed, uploaded or sent anywhere. The Microsoft 365 connector was used only for the folder check Max asked for earlier in the day (the two `Purchase Requests` year folders in Internal Records, read only).
+
+| What | Files | Why |
+|---|---|---|
+| **Decision** P-066 | `docs/DECISIONS.md` | The button, what it makes, the checks, the evidence |
+| **Reading word positions** | `app/src/domain/ocrLayout.ts` (new) | Turns the reader's TSV into lines of words with positions |
+| **The order reader** | `app/src/domain/orderReading.ts` (new) | Amazon and Newegg order pages into items, quantities, shipping, tax and totals, with the add-up checks and the two safe repairs |
+| **The reader** | `app/src/reading/engine.ts`, `ReceiptReader.ts` | `readOrder`: pages drawn at 3 times size, all pages up to 6, read again at other sizes when there is a warning |
+| **Building the draft** | `app/src/ui/startFromReceipts.ts` (new) | One row per item, Suggested marks, the file on the vendor's first row, one shipping and one tax row per vendor |
+| **The button and its box** | `app/src/ui/components/StartFromReceiptDialog.tsx` (new), `ui/pages/MyRequestsPage.tsx` | "Start from a receipt" beside New request; choose receipts or quotes, pick files, see what to check |
+| **Instructions** | `app/src/content/instructions.ts`, `docs/SOP.md` (Part A regenerated) | Employees are told how it works and what it covers |
+| **Tests** | `domain/ocrLayout.test.ts`, `domain/orderReading.test.ts` (made-up pages in both layouts), `ui/startFromReceipts.test.ts`, `reading/ReceiptReader.test.ts`, `preview/tools/screenshots.mjs` (two new screenshots) | Parser, repairs, merging, vendors, quotes, unreadable files, reader off |
+| **Version and steps** | `config/package-solution.json` (1.0.7.0), `docs/UPDATE_1.0.7.0.md`, `docs/CHECKPOINT.md` (Part 13) | App only; no list or flow change |
+
+- **Acceptance Max required (done before this commit):** his four real PDFs through the running preview app (real reader, Chromium): 12 of 12 rows exact, 18 seconds, no warnings, no browser errors. See P-066.
+- **Checked:** format, type check, 968 unit tests (961 under Jest in the build), the SharePoint build and package (version 1.0.7.0 inside the `.sppkg`), the browser script (186 checks, no browser errors), the real PDFs again after the final code clean-up (12 of 12 exact), no em or en dashes. Lint warnings back to the earlier 6 (three of mine were removed).
+

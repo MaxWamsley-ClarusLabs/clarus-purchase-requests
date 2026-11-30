@@ -195,3 +195,14 @@ Do these after Part 11 (Test flow first). Steps 65 to 68 check the filing links.
 
 **What to send me:** a screenshot of the email's filing line and of the Mark processed box, and anything that differed.
 
+## Part 13. After updating the app to version 1.0.7.0: Start from a receipt (P-066)
+
+No list or flow change, so no Set-up step. Steps 69 to 72 check the new button on the real site. Use real order pages: your own PDFs are fine, nothing is sent anywhere.
+
+69. **The button.** On **My requests** there is **Start from a receipt** beside **New request**. Choose it: a box asks whether the files are receipts or quotes and has **Choose files**. **Create the request** stays grey until a file is chosen.
+70. **An Amazon order.** Choose **Receipts**, pick one printed Amazon "Order Summary" PDF, choose **Create the request**. The first read downloads the reader (about 9 MB) so allow up to a minute. The box then says how many rows were made. Open the request: one row per item, with the order date, **Amazon**, the quantity and the total, the date, vendor and amount marked **Suggested**, and one **Sales tax** row. Compare every price with the page.
+71. **A Newegg order and several files.** Do it again with the two-page Newegg PDF and one Amazon PDF together. Expect one request with rows for both vendors, each vendor with its own receipt on its first row and its own **Sales tax** row.
+72. **A file it does not know.** Pick any other receipt (a photo or another shop's PDF). Expect one row with the file attached, and the box saying it was not read as an online order.
+
+**What to send me:** a screenshot of the box after each, the request page, and anything that does not match the PDF. If the first read says the reader could not start, send the message from the browser's console (press F12).
+

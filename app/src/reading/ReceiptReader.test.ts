@@ -1,12 +1,17 @@
 import { EMPTY_GUESS, ReceiptGuess } from '../domain/receiptText';
+import { OrderReading } from '../domain/orderReading';
 import { READER_FILES, readerAssetsIn } from './assets';
 import { createReceiptReader, ReaderEngine } from './ReceiptReader';
 
 const assets = readerAssetsIn('https://example.com/assets/');
 const blob = new Blob(['x']);
 
-function fakeEngine(read: (name: string) => Promise<ReceiptGuess>, start: () => Promise<void> = async () => undefined): ReaderEngine {
-  return { readReceipt: (_file, name) => read(name), startReader: start };
+function fakeEngine(
+  read: (name: string) => Promise<ReceiptGuess>,
+  start: () => Promise<void> = async () => undefined,
+  order: (name: string) => Promise<OrderReading | null> = async () => null
+): ReaderEngine {
+  return { readReceipt: (_file, name) => read(name), readOrder: (_file, name) => order(name), startReader: start };
 }
 
 describe('receipt reader (D-074)', () => {
@@ -89,6 +94,37 @@ describe('receipt reader (D-074)', () => {
     );
     expect(await stuckRead.read(blob, 'a.png')).toEqual(EMPTY_GUESS);
     expect(stuckRead.available).toBe(true);
+  });
+
+  it('reads an order page through the same queue, and gives null when the engine cannot or fails (P-066)', async () => {
+    const order: OrderReading = { vendor: 'Amazon', items: [], shippingCents: 0, taxCents: 0, subtotalCents: 0, totalCents: 0, notes: [] };
+    const seen: string[] = [];
+    const engine = fakeEngine(
+      async () => EMPTY_GUESS,
+      async () => undefined,
+      async (name) => {
+        seen.push(name);
+        if (name === 'bad.pdf') throw new Error('damaged');
+        return order;
+      }
+    );
+    const reader = createReceiptReader(
+      assets,
+      () => undefined,
+      async () => engine
+    );
+    expect(await reader.readOrder(blob, 'order.pdf')).toBe(order);
+    expect(await reader.readOrder(blob, 'bad.pdf')).toBeNull();
+    expect(seen).toEqual(['order.pdf', 'bad.pdf']);
+    const broken = createReceiptReader(
+      assets,
+      () => undefined,
+      async () => {
+        throw new Error('blocked');
+      }
+    );
+    expect(await broken.readOrder(blob, 'order.pdf')).toBeNull();
+    expect(broken.available).toBe(false);
   });
 
   it('finds its files next to the app script', () => {

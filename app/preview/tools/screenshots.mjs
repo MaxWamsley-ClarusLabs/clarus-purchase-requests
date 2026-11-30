@@ -1163,6 +1163,28 @@ try {
   await p.getByText('Printer toner bought at the store').first().waitFor();
   check(true, 'The recorded purchase is under Requests to process');
   await shot(p, '42-recorded-under-process');
+
+  // ---- Start from a receipt (P-066): the button, the dialog, and a file that is not an online order page ----
+
+  const start = await open('jane', '#/', 1440, 900, 'reset=1');
+  await start.getByRole('button', { name: 'Start from a receipt' }).click();
+  const startDialog = start.getByRole('dialog', { name: 'Start from a receipt' });
+  await startDialog.waitFor();
+  check(await startDialog.getByRole('button', { name: 'Create the request' }).isDisabled(), 'Start from a receipt waits until a file is chosen');
+  check(await startDialog.getByRole('radio', { name: /Receipts: I already bought it/ }).isChecked(), 'Start from a receipt starts with receipts chosen');
+  await shot(start, '43-start-from-a-receipt', false);
+  await startDialog.locator('input[type=file]').setInputFiles(fixture('acme-lab-supply-invoice.pdf'));
+  await startDialog.getByText('acme-lab-supply-invoice.pdf').waitFor();
+  await startDialog.getByRole('button', { name: 'Create the request' }).click();
+  const startDone = start.getByRole('dialog');
+  await startDone.getByRole('heading', { name: /started/ }).waitFor({ timeout: 120000 });
+  check((await startDone.innerText()).includes('1 row was made'), 'Start from a receipt made a row from the file');
+  check((await startDone.innerText()).includes('not read as an online order'), 'A file that is not an online order is said to be one row to fill in');
+  await shot(start, '44-start-from-a-receipt-done', false);
+  await startDone.getByRole('button', { name: 'Open the request' }).click();
+  await start.getByLabel('Row 1 vendor', exact).waitFor();
+  check((await start.getByText('acme-lab-supply-invoice').count()) > 0, 'The file is attached to the row it made');
+  await start.close();
 } catch (e) {
   problems.push(`The run stopped early: ${e instanceof Error ? e.message : String(e)}`);
 }

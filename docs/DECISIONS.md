@@ -639,6 +639,24 @@ Max said that about 95% of purchases are bought by the person who approves them,
 
 ---
 
+## P-066. Start from a receipt: an online order page becomes a draft request
+
+- **Date:** 2026-11-30
+- **Status:** Decided (Max, 2026-11-30: "yes, ready, implement 1.0.7.0", after his answers 1 to 4 "recommended"). Version 1.0.7.0. **Condition Max set: it ships only if it reads his four real order PDFs exactly. It did (see Evidence).**
+- **Decision:**
+  1. **A second button on My requests, beside New request: "Start from a receipt."** The employee picks one or more PDFs or images and says whether they are receipts (already bought) or quotes or order confirmations (not bought yet). Every employee sees it (answers 1 and 2). Several files go into one new request (answer 3).
+  2. **What it makes:** a draft with a row for each item: date (the order date), vendor (the shop, Amazon or Newegg, in the spelling the employee used before), description, quantity and total, with the date, vendor and amount marked **Suggested** so they must be confirmed before the request is sent. Shipping and tax go into the vendor's existing Shipping and Tax boxes as one row each, summed across files (answer 4, P-048). The file is attached to the vendor's first row and the vendor's other rows share it (P-049). Identical items (same words and unit price) become one row with the quantities added. The category stays the employee's choice (vendor memory may suggest one, as for typed rows). The card, the address and the names on the page are never read into the request.
+  3. **Which pages:** the printed **Amazon** "Order Summary" and the printed **Newegg** "Order Details" (several shipments, several pages). Any other file is added as one row with the file attached, and the vendor, date and total read where possible, exactly as the drop box does today. The app says so in the box shown after it finishes.
+  4. **How it reads:** in the browser, with the same text reader as before (nothing leaves the computer). The printed pages are pictures of text, not text, so each page is drawn at 3 times size (the earlier setting for scanned receipts was 2.5) and read with word positions. The position tells the item text from the product pictures beside it. If the result has a warning it is read again at 4 times and 2.5 times size and the reading with the fewest warnings is used. Up to 6 pages per file.
+  5. **Every number is checked.** The items must add up to the order's own subtotal, and the subtotal, shipping and tax to its total. A mismatch is shown as a sentence ("The rows add up to $X, but the receipt's subtotal is $Y"). One price the reader missed is worked out from the subtotal, and one missing quantity is worked out when a single row's price repeated closes the gap; both are said in a note to check. Nothing else is guessed. The notes are shown in a box before the request opens.
+  6. **No stored data changes.** It uses only the data service's existing methods: no list, column, flow or Set-up change, no "Update the lists" step.
+  7. **Not changed:** the drop box, the purchase rules, the CSV, the flows, the Ledger.
+- **Evidence (Verified, 2026-11-30):** Max's four PDFs (three Amazon pages with 1, 6 and 1 items, one two-page Newegg order with two shipments), uploaded through the new button in the running preview app with the real reader in Chromium, gave 12 rows (10 items and 2 tax rows) whose vendor, date, quantity, total and description matched what is printed, in 18 seconds with no warnings and no browser errors. The same four pages through the parser at three drawing sizes: exact at 3 times; at 2.5 times one Amazon price was missed (the app worked it out from the subtotal, correctly, with a note); at 4 times one quantity badge was missed (a note; the other size is then used). The real PDFs stay out of the repository; the tests use made-up pages in the same layouts.
+- **Unverified:** other shops' layouts (McMaster, Digi-Key and others fall back to one row); pages with a text layer (they are drawn and read like pictures, which works but is slower); how long the first read takes on SharePoint (the reader downloads about 9 MB once); that the installed app reads the pages as the preview did (checked at the install, `docs/CHECKPOINT.md` Part 13).
+- **Where a change goes:** `app/src/domain/orderReading.ts` (the layouts), `app/src/reading/engine.ts` (drawing size, pages), `app/src/ui/startFromReceipts.ts` (what is made).
+
+---
+
 ## Status of strategy items
 
 Items in `docs/STRATEGY.md` labelled **Open** remain open until Max answers. See `docs/QUESTIONS_FOR_MAX.md`.

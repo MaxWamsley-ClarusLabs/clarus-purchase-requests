@@ -6,6 +6,7 @@ import { useApp } from '../AppContext';
 import { useMountedRef } from '../hooks';
 import { Badge, Card, DateTime, Dialog, HeaderCard, Tag, openRowProps } from '../components/common';
 import { Icon } from '../components/Icon';
+import { StartFromReceiptDialog } from '../components/StartFromReceiptDialog';
 
 /** Who sent a request back, from the step the return came at (docs/DATA_MODEL.md). */
 function returnedBy(request: PurchaseRequest): string {
@@ -19,6 +20,8 @@ export function MyRequestsPage(): React.ReactElement {
   // The draft whose Delete was chosen, waiting for the confirmation (P-062).
   const [deleting, setDeleting] = React.useState<PurchaseRequest | null>(null);
   const [removing, setRemoving] = React.useState(false);
+  // "Start from a receipt" (P-066).
+  const [starting, setStarting] = React.useState(false);
   const mounted = useMountedRef();
 
   React.useEffect(() => {
@@ -75,6 +78,10 @@ export function MyRequestsPage(): React.ReactElement {
             <button className="ctx-btn ctx-btn-secondary" onClick={app.openInstructions}>
               <Icon name="book" size={16} />
               Instructions
+            </button>
+            <button className="ctx-btn ctx-btn-secondary" onClick={() => setStarting(true)} disabled={creating}>
+              <Icon name="upload" size={16} />
+              Start from a receipt
             </button>
             <button className="ctx-btn ctx-btn-primary" onClick={create} disabled={creating}>
               <Icon name="plus" size={16} />
@@ -216,6 +223,7 @@ export function MyRequestsPage(): React.ReactElement {
           </p>
         </Dialog>
       ) : null}
+      {starting ? <StartFromReceiptDialog onClose={() => setStarting(false)} /> : null}
     </>
   );
 }

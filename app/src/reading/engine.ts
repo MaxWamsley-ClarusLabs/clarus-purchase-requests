@@ -17,6 +17,8 @@ import 'pdfjs-dist/build/pdf.worker.mjs';
 import { simd } from 'wasm-feature-detect';
 import { canPreview } from '../domain/receipts';
 import { EMPTY_GUESS, guessReceiptFields, ReceiptGuess } from '../domain/receiptText';
+import { OcrPage, pageFromTsv } from '../domain/ocrLayout';
+import { OrderReading, readOrderPages } from '../domain/orderReading';
 import { ReaderAssets } from './assets';
 import { hasTextLayer, PdfTextPiece, pdfTextLines } from './pdfLines';
 
@@ -144,6 +146,58 @@ async function readPdf(file: Blob, assets: ReaderAssets): Promise<ReceiptGuess> 
     const c = canvas(viewport.width, viewport.height);
     await page.render({ canvasContext: context(c), viewport }).promise;
     return readImage(c, assets);
+  } finally {
+    await doc.destroy();
+  }
+}
+
+/**
+ * Order pages (the printed order page of an online shop) are drawn larger than a scanned receipt: the reader
+ * misses small prices at the smaller size. If the items do not add up to the order's own subtotal the page is read
+ * again at the next size, and the reading with the fewest notes wins (orderReading.ts).
+ */
+const ORDER_SCALES = [3, 4, 2.5];
+const MAX_ORDER_PAGES = 6;
+
+async function ocrPage(image: HTMLCanvasElement, assets: ReaderAssets): Promise<OcrPage | null> {
+  const worker = await textWorker(assets);
+  const data = (await worker.recognize(image, {}, { tsv: true })).data;
+  return data.confidence < MIN_CONFIDENCE ? null : pageFromTsv(data.tsv ?? '');
+}
+
+/**
+ * Reads the items and charges of an online order (P-066), or null when the file is not an order page this reader
+ * knows, so the caller reads the vendor, date and total as it always has. Throws if the reader cannot start.
+ */
+export async function readOrder(file: Blob, fileName: string, assets: ReaderAssets): Promise<OrderReading | null> {
+  const kind = canPreview(fileName);
+  if (kind === 'image') {
+    const page = await ocrPage(await imageToCanvas(file), assets);
+    return page ? readOrderPages([page]) : null;
+  }
+  if (kind !== 'pdf') return null;
+  const data = new Uint8Array(await file.arrayBuffer());
+  const doc = await getDocument({ data, isEvalSupported: false, disableFontFace: true, useSystemFonts: false }).promise;
+  try {
+    const count = Math.min(doc.numPages, MAX_ORDER_PAGES);
+    let best: OrderReading | null = null;
+    for (const scale of ORDER_SCALES) {
+      const pages: OcrPage[] = [];
+      for (let n = 1; n <= count; n++) {
+        const page = await doc.getPage(n);
+        const viewport = page.getViewport({ scale });
+        const c = canvas(viewport.width, viewport.height);
+        await page.render({ canvasContext: context(c), viewport }).promise;
+        const read = await ocrPage(c, assets);
+        if (read) pages.push(read);
+      }
+      const reading = pages.length === count ? readOrderPages(pages) : null;
+      // Not an order this reader knows at the first size: another size will not change that.
+      if (!reading) return best;
+      if (!best || reading.notes.length < best.notes.length) best = reading;
+      if (best.notes.length === 0) break;
+    }
+    return best;
   } finally {
     await doc.destroy();
   }

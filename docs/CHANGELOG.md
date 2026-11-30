@@ -339,3 +339,9 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Written (Max's request is the approval, rules section 3):** two folders in `Internal Records / Accounting and Receipts / Purchases App`: `1.0.7.0` (empty, for the package) and `AI Notes`; and two files in `AI Notes`: `AI_Install Handoff Prompt - Purchase Requests 1.0.7.0 - 2026-11-30.md` and `AI_Update Steps - Purchase Requests 1.0.7.0 - 2026-11-30.md`. Byte counts checked on upload (8157 and 2254).
 - **Not done, on purpose:** the 6.8 MB package was not uploaded (the connector's limit is 1 MB; Max places it in `1.0.7.0` himself). The Folder Map and the Filing Change Log were not edited: both were changed by other chats the same day and can only be rewritten whole, so Claude gave Max the lines to paste (the rules allow this, section 3).
 
+## 2026-11-30. Version 1.0.8.0 arrives as a package only (records, no code change)
+
+- **Read:** the uploaded package `clarus-purchase-requests-1.0.8.0.sppkg` (unpacked on this computer only: manifest version and app ID, source maps, presence of the strings of the features in its brief); GitHub (`git fetch`, the branch head and the file list) to confirm none of the 1.0.8.0 source is there; the list of this account's Claude Code sessions (titles only) to look for the session that built it. No message was sent to any other session. No Microsoft 365 connector was used.
+- **Added:** `docs/PENDING_1.0.8.0_BRIEF.md` (the brief that came with the package, what is and is not known, and what has to happen) and a line in `docs/STATUS.md`. No app code changed; the version in `package-solution.json` stays 1.0.7.0.
+- **Why:** the 1.0.8.0 source is not in GitHub and cannot be recovered from a compiled package, so the design and the reserved decision numbers P-067 to P-070 are kept here in case that session's folder is lost.
+

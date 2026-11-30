@@ -357,6 +357,7 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 
 - **Read (outside systems):** none.
 - **Not verified on a real site:** every SharePoint behavior in P-068 and P-069 (see `flow/FLOW.md`).
+
 ## 2026-11-30. Version 1.0.8.0 arrives as a package only (records, no code change)
 
 - **Read:** the uploaded package `clarus-purchase-requests-1.0.8.0.sppkg` (unpacked on this computer only: manifest version and app ID, source maps, presence of the strings of the features in its brief); GitHub (`git fetch`, the branch head and the file list) to confirm none of the 1.0.8.0 source is there; the list of this account's Claude Code sessions (titles only) to look for the session that built it. No message was sent to any other session. No Microsoft 365 connector was used.

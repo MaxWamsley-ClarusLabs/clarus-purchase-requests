@@ -364,3 +364,9 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Added:** `docs/PENDING_1.0.8.0_BRIEF.md` (the brief that came with the package, what is and is not known, and what has to happen) and a line in `docs/STATUS.md`. No app code changed; the version in `package-solution.json` stays 1.0.7.0.
 - **Why:** the 1.0.8.0 source is not in GitHub and cannot be recovered from a compiled package, so the design and the reserved decision numbers P-067 to P-070 are kept here in case that session's folder is lost.
 
+## 2026-11-30. 1.0.8.0 verified after it reached GitHub (records only)
+
+- **Read:** GitHub (the pushed commits `29f2311`, `2d02329`, `87832ff`, their file list, the flow generator diff, and GitHub's `build` check); the uploaded 1.0.8.0 package, unpacked on this computer only, compared with a package built here from the pushed code. No Microsoft 365 connector was used, and no message was sent to any other session.
+- **Checked on the pushed code:** format, type check, 993 unit tests (986 under Jest), `npm run build` (package 1.0.8.0), 186 browser checks with no browser errors, no committed real receipts, secrets or `.sppkg`, decision numbers unique. The package Max holds and the package built here have the same application code: the main bundle differs only in three file-name references (39 bytes), and the shared chunk only in a file-name reference and one build-folder path string (`/home/user/...` against `/home/claude/...`) embedded by the PDF library.
+- **Changed:** `docs/STATUS.md` (the line saying the source was missing now says it is in GitHub and verified); `docs/HANDOFF_1.0.8.0_CHANGES.md` (its first paragraph said the code was not committed; a note says it was); `docs/PENDING_1.0.8.0_BRIEF.md` removed, because it said the code was missing and repeated the brief that `docs/HANDOFF_1.0.8.0_CHANGES.md` now holds. No app code changed.
+

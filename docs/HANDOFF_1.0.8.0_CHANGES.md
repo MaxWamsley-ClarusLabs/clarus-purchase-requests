@@ -1,6 +1,6 @@
 # Purchase Requests 1.0.8.0: everything changed, for the Claude Code chat
 
-Repository: `MaxWamsley-ClarusLabs/clarus-purchase-requests`, branch `claude/festive-ramanujan-nljy44`. **These changes are in the working folder of the session that made them and were NOT committed or pushed.** To use this file: either have that session commit and push, or give this file to another session and have it apply the changes below (the decision text is in `docs/DECISIONS.md` P-067 to P-070 once the files are present).
+Repository: `MaxWamsley-ClarusLabs/clarus-purchase-requests`, branch `claude/festive-ramanujan-nljy44`. **(Written before the push. These changes were committed and pushed to this branch afterwards, in `29f2311`; see `docs/STATUS.md`.)** To use this file: either have that session commit and push, or give this file to another session and have it apply the changes below (the decision text is in `docs/DECISIONS.md` P-067 to P-070 once the files are present).
 
 Starting point: version 1.0.7.0 (P-066, Start from a receipt). Result: version 1.0.8.0 in `app/config/package-solution.json` (both places), 993 tests, build, 186 browser checks and the dash scan all pass (`gate.sh --ui`, GATE PASSED). Nothing is verified on a real SharePoint site.
 

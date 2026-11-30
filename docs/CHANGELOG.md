@@ -327,3 +327,9 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Acceptance Max required (done before this commit):** his four real PDFs through the running preview app (real reader, Chromium): 12 of 12 rows exact, 18 seconds, no warnings, no browser errors. See P-066.
 - **Checked:** format, type check, 968 unit tests (961 under Jest in the build), the SharePoint build and package (version 1.0.7.0 inside the `.sppkg`), the browser script (186 checks, no browser errors), the real PDFs again after the final code clean-up (12 of 12 exact), no em or en dashes. Lint warnings back to the earlier 6 (three of mine were removed).
 
+## 2026-11-30. Handoff prompt for the install (no app change)
+
+| What | Files | Why |
+|---|---|---|
+| **Install handoff** | `docs/HANDOFF_INSTALL_1.0.7.0.md` | A prompt Max pastes into a chat that operates his browser, to install version 1.0.7.0 in parts with stops: look first, optional App Output restriction (list only, Max decides removals), replace the app, the two flows, the new button. Adapted from `docs/UPDATE_1.0.5.0.md` and `docs/UPDATE_1.0.7.0.md`. No code, no Microsoft 365 read or write by Claude |
+

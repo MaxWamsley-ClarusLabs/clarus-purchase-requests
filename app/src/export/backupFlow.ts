@@ -171,7 +171,7 @@ function definitionOf(config: BackupFlowConfig): Record<string, unknown> {
     Ledger_lines: {
       runAfter: { Get_all_lines: OK },
       type: 'Query',
-      inputs: { from: "@body('Get_all_lines')?['value']", where: "@contains(body('Bought_request_ids'), item()?['RequestId'])" }
+      inputs: { from: "@body('Get_all_lines')?['value']", where: "@contains(body('Bought_request_ids'), int(item()?['RequestId']))" }
     },
     // The time the backup was taken, in Central time, down to the minute: part of each file's name, so no night's files are ever replaced.
     Stamp: {

@@ -339,3 +339,22 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Written (Max's request is the approval, rules section 3):** two folders in `Internal Records / Accounting and Receipts / Purchases App`: `1.0.7.0` (empty, for the package) and `AI Notes`; and two files in `AI Notes`: `AI_Install Handoff Prompt - Purchase Requests 1.0.7.0 - 2026-11-30.md` and `AI_Update Steps - Purchase Requests 1.0.7.0 - 2026-11-30.md`. Byte counts checked on upload (8157 and 2254).
 - **Not done, on purpose:** the 6.8 MB package was not uploaded (the connector's limit is 1 MB; Max places it in `1.0.7.0` himself). The Folder Map and the Filing Change Log were not edited: both were changed by other chats the same day and can only be rewritten whole, so Claude gave Max the lines to paste (the rules allow this, section 3).
 
+## 2026-11-30. Version 1.0.8.0: Business Taxes, administrator changes, changes email, wider Delete (P-067 to P-070)
+
+| What | Files | Why |
+|---|---|---|
+| **Decisions** P-067 to P-070 | `docs/DECISIONS.md` | The four changes Max asked for and the limits Claude chose |
+| **Business Taxes category** | `app/src/domain/purchaseRules.ts`, `extraCharges.ts` (+ tests) | 6235, near the top; tax rows start as Business Taxes, shipping rows as Shipping/Postage |
+| **Administrator changes a request awaiting approval** | `domain/statuses.ts` (`mayReview`), `data/sharepoint/SharePointDataService.ts`, `data/mock/MockDataService.ts`, `data/sharepoint/serviceRules.ts`, `data/sharepoint/mapping.ts`, `schema.ts`, `ui/pages/RequestWorkspace.tsx`, `ui/pages/admin/AdminRequestPage.tsx`, `ui/components/Icon.tsx` | Change details and rows, add rows when the approver buys; new column Changed by administrator (`ChangedBy`) |
+| **What the employee sent is kept** | `export/submission.ts`, `domain/types.ts`, `mapping.ts` | The approval record now keeps the rows and the details as sent, so they can be compared |
+| **Changes email** | `export/changesNotice.ts` (new), both data services (`approveRequest`), `domain/types.ts` (`'changes'`), `schema.ts` (choice "Approval changes notice"), `domain/statuses.ts`, `ui/pages/admin/NeedsAttentionPage.tsx` | The employee is emailed what changed; made before the approval is written, handed to the flow after |
+| **Flow** | `export/flowPackage.ts`, `flow/FLOW.md`, `flow/example/*` | A changes notice branch inside the not-an-approval branch; sends only to the request creator and only for a notice an approver made |
+| **Backup flow** | `export/backupFlow.ts` (+ test), `flow/example/backup_definition.json` | The Ledger lines filter reads the request number as a number (`int(...)`) |
+| **Delete** | `domain/statuses.ts` (`isDeletable`), both data services, `ui/pages/MyRequestsPage.tsx`, `serviceRules.ts` | Delete button on every request not yet sent for processing |
+| **Instructions and SOP** | `content/instructions.ts`, `docs/SOP.md` (Part A regenerated) | Delete, Change this request, the changes email |
+| **Tests** | contract tests (both services), `changesNotice.test.ts`, `flowPackage.test.ts`, mapping, statuses | 993 tests |
+| **Version and steps** | `config/package-solution.json` (1.0.8.0), `docs/UPDATE_1.0.8.0.md` | Flow first, then app, then Update the lists |
+
+- **Read (outside systems):** none.
+- **Not verified on a real site:** every SharePoint behavior in P-068 and P-069 (see `flow/FLOW.md`).
+

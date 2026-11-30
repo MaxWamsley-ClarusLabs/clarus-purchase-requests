@@ -172,7 +172,10 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
   const text = JSON.stringify(definition);
   const choice = definition.actions.If_this_is_an_approval_request;
   const approvalBranch = inside(choice);
-  const packagingBranch = otherwise(choice);
+  // A changes notice is its own branch inside the not-an-approval-request branch; anything unknown still falls to packaging.
+  const noticeChoice = otherwise(choice).If_this_is_a_changes_notice;
+  const changesBranch = inside(noticeChoice);
+  const packagingBranch = otherwise(noticeChoice);
   const all = walk(definition.actions);
 
   describe('the trigger and the claim', () => {
@@ -229,10 +232,21 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
       // The same holds for every email the flow can send.
       const mails = all.filter((f) => operationOf(f) === 'SendEmailV2');
       expect(mails.map((f) => f.name).sort()).toEqual(
-        ['Send_approval_email', 'Send_approval_failure_email', 'Send_failure_email', 'Send_not_packaged_email', 'Send_notification'].sort()
+        [
+          'Send_approval_email',
+          'Send_approval_failure_email',
+          'Send_changes_email',
+          'Send_failure_email',
+          'Send_not_packaged_email',
+          'Send_notice_failure_email',
+          'Send_notification'
+        ].sort()
       );
-      for (const mail of mails) expect(param(mail.action, 'emailMessage/To')).not.toMatch(/triggerBody|@\{|^@/);
-      expect(new Set(mails.map((f) => param(f.action, 'emailMessage/To')))).toEqual(
+      // The one exception is the changes email, which goes to the creator of the request, read from the request item
+      // itself (never from the notice's text), and only for a notice an approver made.
+      const fixed = mails.filter((f) => f.name !== 'Send_changes_email');
+      for (const mail of fixed) expect(param(mail.action, 'emailMessage/To')).not.toMatch(/triggerBody|@\{|^@/);
+      expect(new Set(fixed.map((f) => param(f.action, 'emailMessage/To')))).toEqual(
         new Set(['approver.one@example.com;approver.two@example.com', 'admin@example.com'])
       );
     });
@@ -330,6 +344,39 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
       expect(branchText).not.toMatch(/CreateFile|HttpRequest|GetItemAttachments|GetAttachmentContent|addUsingPath|folders\/|Exists/);
       expect(branchText).not.toContain(live.destinationSiteUrl);
       expect(branchText).not.toMatch(/Accounting|Purchases_To_Process/);
+    });
+  });
+
+  describe('the changes notice branch (P-069)', () => {
+    it('is taken only for the Approval changes notice type; any other type, or none, is still packaged', () => {
+      expect(Object.keys(otherwise(choice))).toEqual(['If_this_is_a_changes_notice']);
+      expect(noticeChoice.expression).toEqual({ and: [{ equals: ["@triggerBody()?['SubmissionType']?['Value']", 'Approval changes notice'] }] });
+      expect(SUBMISSION_TYPE_LABELS.changes).toBe('Approval changes notice');
+      expect(Object.keys(packagingBranch)).toEqual(['Package', 'On_failure']);
+    });
+
+    it('sends only when an approver made the notice, to the creator of the request itself', () => {
+      const steps = inside(changesBranch.Changes_notice);
+      expect(Object.keys(steps)).toEqual(['Notice_sent_by_an_approver', 'Get_request_creator', 'Creator_address', 'If_the_notice_can_be_sent']);
+      // The approvers' addresses are fixed in the package; the notice's own text is never an address.
+      expect(String(steps.Notice_sent_by_an_approver.inputs)).toContain('createArray(');
+      expect(String(steps.Notice_sent_by_an_approver.inputs)).toContain("triggerBody()?['Author']?['Email']");
+      expect(param(steps.Get_request_creator, 'parameters/uri')).toContain("lists/getbytitle('Purchase Requests')/items(");
+      expect(steps.Get_request_creator.inputs?.parameters?.dataset).toBe(live.siteUrl);
+      const send = inside(steps.If_the_notice_can_be_sent);
+      expect(Object.keys(send)).toEqual(['Send_changes_email', 'Mark_changes_email_sent']);
+      expect(param(send.Send_changes_email, 'emailMessage/To')).toBe("@{outputs('Creator_address')}");
+      expect(JSON.stringify(steps)).not.toMatch(/SubmitterEmail|CreateFile|addUsingPath/);
+      expect(param(send.Mark_changes_email_sent, 'item/PackageStatus/Value')).toBe('Packaged');
+      const refused = otherwise(steps.If_the_notice_can_be_sent).Mark_changes_email_not_sent;
+      expect(param(refused, 'item/PackageStatus/Value')).toBe('Failed');
+    });
+
+    it('marks a notice that failed and tells the administrator', () => {
+      const steps = inside(changesBranch.On_changes_notice_failure);
+      expect(changesBranch.On_changes_notice_failure.runAfter).toEqual({ Changes_notice: ['Failed', 'TimedOut'] });
+      expect(Object.keys(steps)).toEqual(['Failed_notice_steps', 'Mark_notice_failed', 'Send_notice_failure_email']);
+      expect(param(steps.Send_notice_failure_email, 'emailMessage/To')).toBe('admin@example.com');
     });
   });
 
@@ -491,7 +538,7 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
   describe('the whole definition', () => {
     it('gives every action its own name, at any depth', () => {
       const names = all.map((f) => f.name);
-      expect(names).toHaveLength(36);
+      expect(names).toHaveLength(49);
       expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
     });
 
@@ -519,9 +566,9 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
       expect(balanceProblem("body('x'))")).toContain('unexpected )');
     });
 
-    it('nests actions five levels deep, one more than the travel flow (flow/FLOW.md point 1)', () => {
-      expect(Math.max(...all.map((f) => f.depth))).toBe(5);
-      expect(all.filter((f) => f.depth === 5).map((f) => f.name)).toEqual([
+    it('nests actions six levels deep, two more than the travel flow (the packaging branch sits inside the changes notice test)', () => {
+      expect(Math.max(...all.map((f) => f.depth))).toBe(6);
+      expect(all.filter((f) => f.depth === 6).map((f) => f.name)).toEqual([
         'Create_archive_folder',
         'Get_attachment_content',
         'Create_file',
@@ -531,7 +578,7 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
     });
 
     it('uses only statuses and columns of the Purchase Submissions list', () => {
-      const columns = new Set(['ID', 'Title', ...LISTS.submissions.fields.map((f) => f.name)]);
+      const columns = new Set(['ID', 'Title', 'Author', ...LISTS.submissions.fields.map((f) => f.name)]);
       const used = [...groupsOf(text, /triggerBody\(\)\?\['(\w+)'\]/g), ...groupsOf(text, /"item\/(\w+)/g)];
       expect(used.filter((name) => !columns.has(name))).toEqual([]);
       for (const status of ['Ready', 'Processing', 'Packaged', 'Failed']) expect(PACKAGE_STATUSES).toContain(status);
@@ -558,7 +605,8 @@ describe('the Purchase Requests flow (strategy section 8, P-018)', () => {
     });
 
     it('creates files and folders only on the destination site, and only in the packaging branch', () => {
-      const writers = all.filter((f) => ['CreateFile', 'HttpRequest'].includes(operationOf(f) ?? ''));
+      // The changes branch reads the request's creator on the app's own site; it writes nothing.
+      const writers = all.filter((f) => ['CreateFile', 'HttpRequest'].includes(operationOf(f) ?? '') && f.name !== 'Get_request_creator');
       expect(writers.map((f) => f.name)).toEqual([
         'Check_landing_folder',
         'Check_archive_root',
@@ -819,7 +867,7 @@ describe('the generator refuses settings it cannot use safely (strategy section 
   });
 
   describe('web addresses', () => {
-    it('uses only the origin and path of the page address, so a query string or fragment cannot reach the five email links', () => {
+    it('uses only the origin and path of the page address, so a query string or fragment cannot reach the six email links', () => {
       const clean = json(live);
       for (const appPageUrl of [
         `${live.appPageUrl}?x=@{triggerBody().EmailSummary}`,
@@ -834,7 +882,11 @@ describe('the generator refuses settings it cannot use safely (strategy section 
       expect(checkFlowConfig({ ...live, appPageUrl: `${live.appPageUrl}?x=1#y` }).appPageUrl).toBe(live.appPageUrl);
       // The links are the page address followed by the app's own route only.
       const links = groupsOf(clean, /href=\\"([^\\"]*)\\"/g).filter((link) => link.startsWith('https://contoso'));
-      expect(links.sort()).toEqual([`${live.appPageUrl}#/admin/attention`, `${live.appPageUrl}#/admin/request/@{triggerBody()?['RequestId']}`]);
+      expect(links.sort()).toEqual([
+        `${live.appPageUrl}#/admin/attention`,
+        `${live.appPageUrl}#/admin/request/@{triggerBody()?['RequestId']}`,
+        `${live.appPageUrl}#/request/@{triggerBody()?['RequestId']}/review`
+      ]);
     });
 
     it('refuses a page address that is not a plain https address', () => {

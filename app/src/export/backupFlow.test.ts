@@ -105,7 +105,7 @@ describe('the nightly ledger backup flow (P-059)', () => {
     expect(backup.Get_all_lines.inputs?.parameters).toMatchObject({ dataset: live.siteUrl, table: live.linesListId, $top: 5000 });
     // Past the first page of 100 items.
     expect(backup.Get_all_lines.runtimeConfiguration).toEqual({ paginationPolicy: { minimumItemCount: 5000 } });
-    expect(backup.Ledger_lines.inputs?.where).toBe("@contains(body('Bought_request_ids'), item()?['RequestId'])");
+    expect(backup.Ledger_lines.inputs?.where).toBe("@contains(body('Bought_request_ids'), int(item()?['RequestId']))");
   });
 
   it('writes only new files, named for the minute, in a Ledger_Backups folder beside Purchases_To_Process: never overwrites, moves or deletes', () => {

@@ -20,7 +20,7 @@ import { messages } from '../../domain/messages';
 import { cleanFileName, requestNumber } from '../../domain/naming';
 import { BOOKKEEPER_GROUP_NAME, DEFAULT_BUYER, EMPTY_APPROVAL, findBuyer, groupsForApproved, matchesWhatWasSent } from '../../domain/purchaseRules';
 import { checkReceiptFile } from '../../domain/receipts';
-import { isEditable, mayBuy } from '../../domain/statuses';
+import { isDeletable, isEditable, mayBuy, mayReview } from '../../domain/statuses';
 import { inLedger } from '../../domain/ledger';
 import { computeTotals } from '../../domain/totals';
 import { AttachedFile, CurrentUser, FileKind, PurchaseLine, PurchaseRequest, Submission } from '../../domain/types';
@@ -80,12 +80,13 @@ import {
 } from './serviceRules';
 import { RECORDED_CERTIFICATION, RECORDED_NOTE, isRecordedBy, mayRecord, recordedCertification, recordedRequestOf } from '../../domain/recording';
 import { SiteSetup } from './SiteSetup';
+import { prepareChangesNotice } from '../../export/changesNotice';
 
 export { NotAllowedError };
 
 const REQUEST_SELECT =
   '$select=Id,Title,RequestNumber,Department,ProjectCode,Buyer,RequestStatus,ReturnNote,ReturnStage,TotalReimburse,TotalCompany,TotalRequest,SubmissionCount,ApprovalRounds,' +
-  'SentForApprovalOn,BoughtBeforeApproval,ApprovalRecord,ApprovalNote,ApprovedOn,SubmittedOn,ProcessedOn,Modified,AuthorId,ApprovedById,Author/Title,Author/EMail,' +
+  'SentForApprovalOn,BoughtBeforeApproval,ApprovalRecord,ApprovalNote,ApprovedOn,SubmittedOn,ProcessedOn,Modified,AuthorId,ApprovedById,ChangedById,Author/Title,Author/EMail,' +
   'ApprovedBy/Title,ApprovedBy/EMail,ProcessedBy/Title&$expand=Author,ApprovedBy,ProcessedBy';
 const LINE_FIELDS =
   'Id,AuthorId,RequestId,RowNumber,PurchaseDate,Vendor,Description,Category,CategoryOther,CategoryConfirmedBy,Quantity,Amount,PaidBy,NoQuoteReason,NoReceiptReason,' +
@@ -136,6 +137,8 @@ interface StoredRequest {
   request: PurchaseRequest;
   authorId: number;
   approverId: number;
+  /** The administrator who changed the request while it awaited approval, or 0 (P-068). */
+  reviewerId: number;
 }
 
 /** A whole number, or 0 for anything that is not one (stored values may have been edited directly). */
@@ -151,6 +154,8 @@ function authorsOf(stored: StoredRequest): ReadonlySet<number> {
   const authors = new Set<number>();
   if (stored.authorId > 0) authors.add(stored.authorId);
   if (stored.request.buyer === 'approver' && stored.approverId > 0) authors.add(stored.approverId);
+  // Rows the administrator added while the request awaited approval count too (P-068).
+  if (stored.reviewerId > 0) authors.add(stored.reviewerId);
   return authors;
 }
 
@@ -161,7 +166,12 @@ function madeBy(item: { AuthorId?: number | null }, authors: ReadonlySet<number>
 }
 
 function storedFrom(item: RequestItem): StoredRequest {
-  return { request: requestFromItem(item), authorId: authorOf(item), approverId: authorOf({ AuthorId: item.ApprovedById }) };
+  return {
+    request: requestFromItem(item),
+    authorId: authorOf(item),
+    approverId: authorOf({ AuthorId: item.ApprovedById }),
+    reviewerId: authorOf({ AuthorId: item.ChangedById })
+  };
 }
 
 type Signed = CurrentUser & { id: number };
@@ -311,7 +321,10 @@ export class SharePointDataService implements PurchaseDataService {
   }
 
   async updateRequest(requestId: number, changes: RequestChanges): Promise<PurchaseRequest> {
-    const stored = await this.requestForEdit(requestId);
+    // An administrator may change the header fields while the request awaits approval (P-068).
+    const me = await this.currentUser();
+    const awaiting = await this.readStored(requestId);
+    const stored = mayReview(awaiting.request, me) ? awaiting : await this.requestForEdit(requestId);
     const buyer = changes.buyer !== undefined && findBuyer(changes.buyer) && changes.buyer !== stored.request.buyer ? changes.buyer : undefined;
     if (buyer) {
       const refusal = buyerChangeRefusal(stored.request.status);
@@ -333,18 +346,22 @@ export class SharePointDataService implements PurchaseDataService {
   }
 
   async deleteRequest(requestId: number): Promise<void> {
-    const stored = await this.requestForEdit(requestId);
+    const me = await this.currentUser();
+    const stored = await this.readStored(requestId);
     const { request } = stored;
-    if (request.status !== 'Draft') throw new NotAllowedError(notAllowed.draftsOnly);
-    // Moved to the site's recycle bin, so a mistake can be undone there. A draft
-    // has no submissions except one that stopped part-way while being sent.
+    if (request.ownerEmail !== me.email) throw new NotAllowedError(notAllowed.notYours);
+    if (!isDeletable(request.status, request.submissionCount)) throw new NotAllowedError(notAllowed.deleteWhen);
+    // Rows an administrator added while it awaited approval are theirs, and the employee cannot remove them (P-068).
+    if (stored.reviewerId > 0) throw new NotAllowedError(notAllowed.deleteReviewed);
+    // Moved to the site's recycle bin, so a mistake can be undone there. Its approval email and notice records go too.
     for (const line of await this.readLines(requestId, stored)) await this.recycle('lines', Number(line.id));
     for (const submission of await this.readSubmissions(requestId, request.requestNumber, stored)) await this.recycle('submissions', submission.id);
     await this.recycle('requests', requestId);
   }
 
   async addLinesFromFiles(requestId: number, files: File[], kind: FileKind): Promise<PurchaseLine[]> {
-    const { stored } = await this.requestForChange(requestId);
+    const { stored: before, reviewer } = await this.requestForChange(requestId, true);
+    const stored: StoredRequest = reviewer ? { ...before, reviewerId: reviewer.id } : before;
     const { request } = stored;
     const lines = await this.readLines(requestId, stored);
     const added: PurchaseLine[] = [];
@@ -361,27 +378,32 @@ export class SharePointDataService implements PurchaseDataService {
       }
       added.push(await this.readLine(id));
     }
+    if (reviewer && added.length > 0) await this.recordReview(requestId, before, reviewer);
     return added;
   }
 
   async addEmptyLine(requestId: number): Promise<PurchaseLine> {
-    const { stored } = await this.requestForChange(requestId);
+    const { stored: before, reviewer } = await this.requestForChange(requestId, true);
+    const stored: StoredRequest = reviewer ? { ...before, reviewerId: reviewer.id } : before;
     const lines = await this.readLines(requestId, stored);
     const id = await this.createLine(stored.request, nextRowNumber(lines), this.newRowDefaults(stored.request, lines));
+    // Record the administrator first: the new row is theirs, and counts only once they are recorded (P-068).
+    if (reviewer) await this.recordReview(requestId, before, reviewer);
     return this.readLine(id);
   }
 
   async updateLine(lineId: string, changes: LineChanges): Promise<PurchaseLine> {
-    const { line, stored, editor } = await this.lineForChange(lineId);
+    const { line, stored, editor, reviewer } = await this.lineForChange(lineId);
     const applied = applyLineChanges(line, changes, editor);
     const columns = lineFields(applied.written);
     if (Object.keys(columns).length > 0) await this.sp.merge(this.item('lines', Number(lineId)), columns);
-    if (applied.written.amountCents !== undefined || applied.written.paidBy !== undefined) await this.updateTotals(line.requestId, stored);
+    if (reviewer) await this.recordReview(line.requestId, stored, reviewer);
+    else if (applied.written.amountCents !== undefined || applied.written.paidBy !== undefined) await this.updateTotals(line.requestId, stored);
     return applied.line;
   }
 
   async deleteLine(lineId: string): Promise<void> {
-    const { line, stored } = await this.lineForChange(lineId);
+    const { line, stored, reviewer } = await this.lineForChange(lineId);
     await this.recycle('lines', Number(lineId));
     // Renumber the rows after it, and keep "same receipt as row" pointers correct.
     for (const [id, change] of changesAfterDelete(await this.readLines(line.requestId, stored), line.rowNumber)) {
@@ -389,7 +411,8 @@ export class SharePointDataService implements PurchaseDataService {
       if (change.rowNumber !== undefined) columns.Title = `${stored.request.requestNumber} row ${change.rowNumber}`;
       await this.sp.merge(this.item('lines', Number(id)), columns);
     }
-    await this.updateTotals(line.requestId, stored);
+    if (reviewer) await this.recordReview(line.requestId, stored, reviewer);
+    else await this.updateTotals(line.requestId, stored);
   }
 
   async addFileToLine(lineId: string, file: File, kind: FileKind): Promise<PurchaseLine> {
@@ -452,7 +475,7 @@ export class SharePointDataService implements PurchaseDataService {
       approvalRounds: round,
       sentForApprovalOn: now.toISOString(),
       boughtBeforeApproval: prepared.boughtBefore,
-      approval: approvalWhenSent(request.approval, prepared.sentGroups, prepared.sentRows),
+      approval: approvalWhenSent(request.approval, prepared.sentGroups, prepared.sentRows, prepared.sentHeader),
       returnNote: ''
     };
     // An earlier approval or return is cleared only if there is one, so a first send never
@@ -630,6 +653,16 @@ export class SharePointDataService implements PurchaseDataService {
     // Approving confirms every row's category as shown, with the changes given.
     const confirmed = await this.confirmCategoriesOn(lines, options.categories, me.displayName);
     const approved = groupsForApproved(confirmed, request.approval.sent, request.buyer);
+    // What the approver changed since the employee sent it, told to the employee (P-069). Made before anything is
+    // approved, and only handed to the flow once the approval is written, so a failure here approves nothing.
+    const notice = prepareChangesNotice({
+      request: { ...request, approvedBy: me.displayName, approvedByEmail: me.email, approvedOn: toLocalDateTime(this.now()) },
+      lines: confirmed,
+      approverName: me.displayName,
+      approvalNote: options.note,
+      now: toLocalDateTime(this.now())
+    });
+    const noticeId = notice ? (await this.sp.post<{ Id: number }>(this.items('submissions'), submissionFields(notice)))?.Id : undefined;
     const write: RequestWrite = {
       status: 'Approved',
       approval: approvalWhenApproved(request.approval, approved),
@@ -641,6 +674,8 @@ export class SharePointDataService implements PurchaseDataService {
     // A return stage is cleared only if there is one, as on a first send.
     if (request.returnStage !== '') write.returnStage = '';
     await this.sp.merge(this.item('requests', requestId), requestFields(write));
+    // The request is approved either way; a notice that cannot be handed over is simply not sent.
+    if (noticeId !== undefined) await this.sp.merge(this.item('submissions', noticeId), { PackageStatus: 'Ready' }).catch(() => undefined);
     return this.readRequest(requestId);
   }
 
@@ -659,6 +694,11 @@ export class SharePointDataService implements PurchaseDataService {
         throw new NotAllowedError(mayBuy(request, me) ? notAllowed.addedRowsFirst(rows) : notAllowed.addedRowsByApprover(request.approvedBy, rows));
       }
     }
+    if (request.status === 'Awaiting approval') {
+      // Rows an administrator added while reviewing are not the employee's, who could not change them once it is back (P-068).
+      const added = (await this.readLinesMadeBy(requestId, stored)).filter((l) => l.madeByApprover);
+      if (added.length > 0) throw new NotAllowedError(notAllowed.reviewedRowsFirst(rowsPhrase(added.map((a) => a.line))));
+    }
     const write: RequestWrite = { status: statusAfterReturn(stage, request.buyer), returnNote: note, returnStage: stage };
     // A return at the approval step takes the approval back, keeping the earlier ones; one at processing
     // keeps it (P-027). The approver, time and note are cleared only if the request holds an approval.
@@ -672,9 +712,13 @@ export class SharePointDataService implements PurchaseDataService {
 
   async unsendRequest(requestId: number): Promise<PurchaseRequest> {
     const me = await this.currentUser();
-    const { request } = await this.readStored(requestId);
+    const stored = await this.readStored(requestId);
+    const { request } = stored;
     if (request.ownerEmail !== me.email) throw new NotAllowedError(notAllowed.notYours);
     if (request.status !== 'Awaiting approval') throw new NotAllowedError(notAllowed.unsendWhen);
+    // Rows an administrator added while reviewing are not the employee's to change once it is a draft again, and the
+    // employee cannot see them, so the administrator recorded on the request (`recordReview`) says there are some (P-068).
+    if (stored.reviewerId > 0) throw new NotAllowedError(notAllowed.reviewedRowsByOther);
     // Back to a Draft with nothing approved; what was sent and the earlier approvals stay in the record (P-050).
     const write: RequestWrite = { status: 'Draft', approval: approvalWhenReturned(request.approval), returnNote: '' };
     if (holdsApproval(request)) Object.assign(write, { approvedOn: null, approvedById: null, approvalNote: '' });
@@ -939,15 +983,21 @@ export class SharePointDataService implements PurchaseDataService {
 
   /** The people whose rows and submissions belong to each request, by request ID. */
   private async requestOwners(): Promise<Map<number, ReadonlySet<number>>> {
-    const items = await this.sp.getAll<{ Id: number; AuthorId?: number | null; Buyer?: string | null; ApprovedById?: number | null }>(
-      `${this.items('requests')}?$select=Id,AuthorId,Buyer,ApprovedById&${PAGE}`
-    );
+    const items = await this.sp.getAll<{
+      Id: number;
+      AuthorId?: number | null;
+      Buyer?: string | null;
+      ApprovedById?: number | null;
+      ChangedById?: number | null;
+    }>(`${this.items('requests')}?$select=Id,AuthorId,Buyer,ApprovedById,ChangedById&${PAGE}`);
     return new Map(
       items.map((i) => {
         const authors = new Set<number>();
         if (authorOf(i) > 0) authors.add(authorOf(i));
         const approver = authorOf({ AuthorId: i.ApprovedById });
         if (buyerFrom(i.Buyer) === 'approver' && approver > 0) authors.add(approver);
+        const reviewer = authorOf({ AuthorId: i.ChangedById });
+        if (reviewer > 0) authors.add(reviewer);
         return [i.Id, authors];
       })
     );
@@ -965,13 +1015,27 @@ export class SharePointDataService implements PurchaseDataService {
   /**
    * A request whose rows and files the signed-in person may change: the approver
    * who approved a request the approver buys, while it is Approved (P-037,
-   * P-040), or the owner as in `requestForEdit`. The approver's changes are
-   * recorded as the approver's: a category they choose is confirmed by them.
+   * P-040), any administrator while it awaits approval (P-068), or the owner as
+   * in `requestForEdit`. The approver's changes are recorded as the approver's:
+   * a category they choose is confirmed by them. `reviewer` is set when the
+   * change is made while the request awaits approval, so the caller records it
+   * (`recordReview`). `adds` is true when a row is being added.
    */
-  private async requestForChange(requestId: number): Promise<{ stored: StoredRequest; editor: LineEditor }> {
+  private async requestForChange(requestId: number, adds = false): Promise<{ stored: StoredRequest; editor: LineEditor; reviewer?: Signed }> {
     const me = await this.currentUser();
     const stored = await this.readStored(requestId);
     if (mayBuy(stored.request, me)) return { stored, editor: { buyer: 'approver', approverName: me.displayName } };
+    if (mayReview(stored.request, me)) {
+      // The approver approves what was sent and what they changed in the app; a change made outside the app stops the edit (P-019).
+      if (!matchesWhatWasSent(await this.readLines(requestId, stored), stored.request.approval.sent, stored.request.buyer)) {
+        throw new NotAllowedError(notAllowed.changedSinceSent);
+      }
+      // A row the administrator adds is theirs, so the employee could not attach receipts to it when the employee buys (P-068).
+      if (adds && stored.request.buyer !== 'approver') throw new NotAllowedError(notAllowed.addRowsApproverBuys);
+      // Only one administrator's added rows count at a time.
+      if (adds && stored.reviewerId > 0 && stored.reviewerId !== me.id) throw new NotAllowedError(notAllowed.reviewedByOther);
+      return { stored, editor: { buyer: stored.request.buyer, approverName: me.displayName }, reviewer: me };
+    }
     if (stored.request.ownerEmail !== me.email) {
       throw new NotAllowedError(me.isAdministrator && stored.request.buyer === 'approver' ? notAllowed.buyerOnly : notAllowed.notYours);
     }
@@ -979,16 +1043,41 @@ export class SharePointDataService implements PurchaseDataService {
     return { stored, editor: { buyer: stored.request.buyer } };
   }
 
+  /**
+   * After an administrator changes a request that awaits approval: the vendor
+   * totals that were sent follow what they changed (so the approval check
+   * still catches changes made outside the app, P-019), the administrator is
+   * recorded so the rows they add count (P-068), and the totals are kept
+   * current. The rows and header as the employee sent them are kept in the
+   * approval record, for the email that tells the employee what changed.
+   */
+  private async recordReview(requestId: number, stored: StoredRequest, me: Signed): Promise<void> {
+    // Another administrator's rows keep counting; this administrator's count from now on.
+    const reviewerId = stored.reviewerId > 0 ? stored.reviewerId : me.id;
+    const reviewed: StoredRequest = { ...stored, reviewerId };
+    const made = await this.readLinesMadeBy(requestId, reviewed);
+    const lines = made.map((l) => l.line);
+    const approval = { ...stored.request.approval, sent: groupsForApproved(lines, stored.request.approval.sent, stored.request.buyer) };
+    const write: RequestWrite = { approval };
+    if (reviewerId === me.id) {
+      // The administrator is recorded only while rows of theirs are on the request, so the employee can tell (P-068).
+      const wanted = made.some((l) => l.madeByApprover) ? me.id : null;
+      if (wanted !== (stored.reviewerId > 0 ? stored.reviewerId : null)) write.changedById = wanted;
+    }
+    await this.sp.merge(this.item('requests', requestId), requestFields(write));
+    await this.updateTotals(requestId, reviewed);
+  }
+
   /** A row the signed-in person may change: a row of a request they may change (`requestForChange`), made by its owner or its approver, while the request allows it. */
-  private async lineForChange(lineId: string): Promise<{ line: PurchaseLine; stored: StoredRequest; editor: LineEditor }> {
+  private async lineForChange(lineId: string): Promise<{ line: PurchaseLine; stored: StoredRequest; editor: LineEditor; reviewer?: Signed }> {
     // A row ID is a list item number; anything else is a row that does not exist.
     if (!/^[1-9]\d*$/.test(lineId)) throw new NotAllowedError(messages.spNotFound);
     const item = await this.readLineItem(Number(lineId));
     const line = lineFromItem(item);
-    const { stored, editor } = await this.requestForChange(line.requestId);
+    const { stored, editor, reviewer } = await this.requestForChange(line.requestId);
     // A row someone else made that names this request is not part of it.
     if (!madeBy(item, authorsOf(stored))) throw new NotAllowedError(messages.spNotFound);
-    return { line, stored, editor };
+    return { line, stored, editor, reviewer };
   }
 
   /** What a new row starts with: "who paid" and, when the approver buys, today as the date, which the approver sets right when buying (P-037). */

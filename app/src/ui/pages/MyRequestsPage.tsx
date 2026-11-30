@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { formatCents } from '../../domain/money';
-import { isEditable, requestStatusDisplay } from '../../domain/statuses';
+import { isDeletable, isEditable, requestStatusDisplay } from '../../domain/statuses';
 import { PurchaseRequest } from '../../domain/types';
 import { useApp } from '../AppContext';
 import { useMountedRef } from '../hooks';
@@ -17,7 +17,7 @@ export function MyRequestsPage(): React.ReactElement {
   const app = useApp();
   const [requests, setRequests] = React.useState<PurchaseRequest[] | null>(null);
   const [creating, setCreating] = React.useState(false);
-  // The draft whose Delete was chosen, waiting for the confirmation (P-062).
+  // The request whose Delete was chosen, waiting for the confirmation (P-062).
   const [deleting, setDeleting] = React.useState<PurchaseRequest | null>(null);
   const [removing, setRemoving] = React.useState(false);
   // "Start from a receipt" (P-066).
@@ -44,7 +44,7 @@ export function MyRequestsPage(): React.ReactElement {
     }
   };
 
-  const deleteDraft = async (r: PurchaseRequest): Promise<void> => {
+  const deleteOne = async (r: PurchaseRequest): Promise<void> => {
     setRemoving(true);
     try {
       await app.service.deleteRequest(r.id);
@@ -178,7 +178,7 @@ export function MyRequestsPage(): React.ReactElement {
                         <DateTime value={r.lastChanged} />
                       </td>
                       <td className="nowrap">
-                        {r.status === 'Draft' ? (
+                        {isDeletable(r.status, r.submissionCount) ? (
                           <button
                             className="ctx-btn ctx-btn-ghost ctx-btn-small ctx-row-delete"
                             aria-label={`Delete ${r.requestNumber}`}
@@ -211,15 +211,17 @@ export function MyRequestsPage(): React.ReactElement {
               <button className="ctx-btn ctx-btn-secondary" onClick={() => setDeleting(null)} disabled={removing}>
                 Cancel
               </button>
-              <button className="ctx-btn ctx-btn-danger" onClick={() => deleteDraft(deleting)} disabled={removing}>
-                Delete draft
+              <button className="ctx-btn ctx-btn-danger" onClick={() => deleteOne(deleting)} disabled={removing}>
+                {deleting.status === 'Draft' ? 'Delete draft' : 'Delete request'}
               </button>
             </>
           }
         >
           <p style={{ margin: 0 }}>
-            {deleting.businessPurpose.trim() ? `"${deleting.businessPurpose.trim()}" and its files` : 'This draft and its files'} will be deleted. It cannot be
-            restored from this app; an Owner can restore it from the site&apos;s recycle bin.
+            {deleting.businessPurpose.trim() ? `"${deleting.businessPurpose.trim()}" and its files` : 'This draft and its files'} will be deleted.
+            {deleting.status === 'Awaiting approval' ? ' The approver may already have been emailed about it.' : ''}
+            {deleting.status === 'Approved' ? ' It is already approved.' : ''} It cannot be restored from this app; an Owner can restore it from the site&apos;s
+            recycle bin.
           </p>
         </Dialog>
       ) : null}

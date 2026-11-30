@@ -417,7 +417,7 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
       }
     });
 
-    it('deletes only a Draft, with its rows, and leaves the other requests alone', async () => {
+    it('deletes a request that was never sent for processing, with its rows, and leaves the other requests alone', async () => {
       const h = await makeHarness();
       const jane = h.as(JANE, NOW);
       const keep = await fill(jane, [POSTAGE]);
@@ -428,12 +428,34 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
       expect((await jane.getRequest(keep.id)).lines).toHaveLength(1);
       expect(await h.as(MAX).listAllLineRefs()).toHaveLength(1);
 
-      for (const status of ['Awaiting approval', 'Approved', 'Submitted', 'Returned', 'Processed'] as const) {
+      // Sent for approval, approved and returned requests can be deleted too (P-070); one sent for processing cannot.
+      for (const status of ['Awaiting approval', 'Approved'] as const) {
         const id = await requestInState(h, status);
-        const message = (await refusal(h.as(JANE, NOW).deleteRequest(id))).message;
-        expect([status, message]).toEqual([status, status === 'Approved' || status === 'Returned' ? notAllowed.draftsOnly : notAllowed.locked]);
+        await h.as(JANE, NOW).deleteRequest(id);
+        await refusal(h.as(JANE, NOW).getRequest(id));
+      }
+      // A request returned before any package was made (at the approval step) can go; one returned after packaging cannot.
+      const returnedAtApproval = (await sent(h)).id;
+      await h.as(MAX, APPROVED_AT).returnRequest(returnedAtApproval, 'Please add the quote.');
+      await h.as(JANE, NOW).deleteRequest(returnedAtApproval);
+      await refusal(h.as(JANE, NOW).getRequest(returnedAtApproval));
+      for (const status of ['Returned', 'Submitted', 'Processed'] as const) {
+        const id = await requestInState(h, status);
+        expect((await refusal(h.as(JANE, NOW).deleteRequest(id))).message).toBe(notAllowed.deleteWhen);
         expect((await h.as(JANE, NOW).getRequest(id)).request.status).toBe(status);
       }
+      // Only the owner can delete it.
+      const others = await fill(jane, [POSTAGE]);
+      await refusal(h.as(SAM, NOW).deleteRequest(others.id));
+      expect((await jane.getRequest(others.id)).request.id).toBe(others.id);
+    });
+
+    it('does not delete a request an administrator added rows to while it awaited approval', async () => {
+      const h = await makeHarness();
+      const made = await fill(h.as(JANE, NOW), [POSTAGE], { ...HEADER, buyer: 'approver' });
+      await h.as(JANE, NOW).sendForApproval(made.id, CERTIFICATION);
+      await h.as(MAX, APPROVED_AT).addEmptyLine(made.id);
+      expect((await refusal(h.as(JANE, NOW).deleteRequest(made.id))).message).toBe(notAllowed.deleteReviewed);
     });
 
     it('also removes an approval attempt that stopped part-way when a Draft is deleted', async () => {
@@ -1062,9 +1084,9 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
 
       // Round 2 does not flag Acme, which its approval covers. The approval is kept as an earlier one.
       expect((await later.sendForApproval(id)).boughtBeforeApproval).toBe(false);
-      expect((await later.getRequest(id)).request.approval).toEqual({ sent: [acme, beta], approved: [], earlier: [acme] });
+      expect((await later.getRequest(id)).request.approval).toMatchObject({ sent: [acme, beta], approved: [], earlier: [acme] });
       // The approver returns round 2: nothing is approved now, and the earlier approval is still kept.
-      expect((await max.returnRequest(id, 'Please attach a quote for Beta Instruments.')).approval).toEqual({
+      expect((await max.returnRequest(id, 'Please attach a quote for Beta Instruments.')).approval).toMatchObject({
         sent: [acme, beta],
         approved: [],
         earlier: [acme]
@@ -1090,11 +1112,11 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
       // Approving keeps the earlier approval as it was, and a return at processing changes nothing in the record.
       const approved = await max.approveRequest(id, { note: '', categories: {} });
       const record = { sent: [acme, { ...beta, bought: true }], approved: [acme, { ...beta, bought: true }], earlier: [acme] };
-      expect(approved.approval).toEqual(record);
+      expect(approved.approval).toMatchObject(record);
       const submitted = await later.submitRequest(id, CERTIFICATION);
       expect(submitted.emailSummary).toContain('FLAG, bought before approval: Beta Instruments ($550.00).');
       expect(submitted.emailSummary).not.toMatch(/FLAG.*Acme/);
-      expect((await max.returnRequest(id, 'Please attach the itemized invoice.')).approval).toEqual(record);
+      expect((await max.returnRequest(id, 'Please attach the itemized invoice.')).approval).toMatchObject(record);
     });
 
     it('removes an earlier approval attempt that stopped part-way, but nothing else', async () => {
@@ -1144,7 +1166,7 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
         approvalRounds: 1,
         sentForApprovalOn: '2026-10-16 09:30'
       });
-      expect(approved.approval).toEqual({
+      expect(approved.approval).toMatchObject({
         sent: [{ key: ACME_KEY, vendor: 'Acme Lab Supply', cents: 100000, bought: false }],
         approved: [{ key: ACME_KEY, vendor: 'Acme Lab Supply', cents: 100000, bought: false }],
         earlier: []
@@ -1172,7 +1194,11 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
       expect((await refusal(max.approveRequest(id, { note: 'OK', categories: changedCategory }))).message).toBe(notAllowed.changedSinceSent);
       const after = await max.getRequest(id);
       expect(after.request).toMatchObject({ status: 'Awaiting approval', approvedBy: '', approvedByEmail: '', approvedOn: '', approvalNote: '' });
-      expect(after.request.approval).toEqual({ sent: [{ key: ACME_KEY, vendor: 'Acme Lab Supply', cents: 100000, bought: false }], approved: [], earlier: [] });
+      expect(after.request.approval).toMatchObject({
+        sent: [{ key: ACME_KEY, vendor: 'Acme Lab Supply', cents: 100000, bought: false }],
+        approved: [],
+        earlier: []
+      });
       expect(after.lines.map((l) => [l.category, l.categoryOther, l.categoryConfirmedBy])).toEqual([
         ['rdMaterials', '', ''],
         ['office', '', '']
@@ -1771,6 +1797,130 @@ export function describeDataServiceRules(label: string, makeHarness: () => Promi
       ]);
       // An administrator asking for one request's other rows gets the owner's, not their own.
       expect((await h.as(MAX, NOW).getOwnerOtherLines(a.id)).map((o) => o.requestNumber)).toEqual(['PR-0002', 'PR-0002']);
+    });
+  });
+
+  describe(`${label}: an administrator changes a request that awaits approval (P-068)`, () => {
+    /** Jane's request, sent with her certification so the approver buys it. */
+    async function sentForApprover(h: Harness) {
+      const jane = h.as(JANE, NOW);
+      const made = await fill(jane, [ACME, NORTHWIND], { ...HEADER, buyer: 'approver' });
+      await jane.sendForApproval(made.id, CERTIFICATION);
+      return made;
+    }
+
+    it('lets an administrator change the details and any row, and approve the request as changed', async () => {
+      const h = await makeHarness();
+      const { id, lines } = await sentForApprover(h);
+      const max = h.as(MAX, APPROVED_AT);
+      expect((await max.updateRequest(id, { businessPurpose: 'Better priced assay supplies' })).businessPurpose).toBe('Better priced assay supplies');
+      const changed = await max.updateLine(lines[0].id, { vendor: 'Bravo Lab Supply', amountCents: 90000, description: 'Same item, better price' });
+      expect(changed).toMatchObject({ vendor: 'Bravo Lab Supply', amountCents: 90000 });
+      // The category the administrator chooses is confirmed by them.
+      expect((await max.updateLine(lines[1].id, { category: 'rdMaterials' })).categoryConfirmedBy).toBe('Max Wamsley');
+      const after = await max.getRequest(id);
+      expect(after.request).toMatchObject({ status: 'Awaiting approval', totalCompanyCents: 98645 });
+      // What was sent follows what the administrator changed, so the approval is not refused (P-019).
+      // When the approver buys, every vendor total goes to the approver (P-037).
+      expect(after.request.approval.sent.map((g) => [g.vendor, g.cents]).sort()).toEqual([
+        ['Bravo Lab Supply', 90000],
+        ['Northwind Office Supply', 8645]
+      ]);
+      const approved = await max.approveRequest(id, { note: '', categories: {} });
+      expect(approved.status).toBe('Approved');
+      expect(approved.approval.approved.map((g) => [g.vendor, g.cents]).sort()).toEqual([
+        ['Bravo Lab Supply', 90000],
+        ['Northwind Office Supply', 8645]
+      ]);
+      // The rows and details as the employee sent them are still in the record.
+      expect(approved.approval.rows?.map((r) => [r.rowNumber, r.vendor, r.amountCents])).toEqual([
+        [1, 'Acme Lab Supply', 100000],
+        [2, 'Northwind Office Supply', 8645]
+      ]);
+      expect(approved.approval.header).toEqual({ businessPurpose: HEADER.businessPurpose, department: 'R&D', projectCode: '' });
+    });
+
+    it('tells the employee what was changed when the request is approved with changes, and says nothing when nothing changed', async () => {
+      const h = await makeHarness();
+      const changedOne = await sentForApprover(h);
+      const max = h.as(MAX, APPROVED_AT);
+      await max.updateRequest(changedOne.id, { businessPurpose: 'Better priced assay supplies' });
+      await max.updateLine(changedOne.lines[0].id, { vendor: 'Bravo Lab Supply', amountCents: 90000 });
+      await max.approveRequest(changedOne.id, { note: 'Found a better price.', categories: {} });
+      const notices = (await max.listSubmissionsForRequest(changedOne.id)).filter((s) => s.type === 'changes');
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ packageStatus: 'Ready', requestId: changedOne.id, submitterEmail: JANE.email, approvedBy: 'Max Wamsley' });
+      expect(notices[0].emailSubject).toContain((await max.getRequest(changedOne.id)).request.requestNumber);
+      expect(notices[0].emailSummary).toContain('Better priced assay supplies');
+      expect(notices[0].emailSummary).toContain('Bravo Lab Supply');
+      expect(notices[0].emailSummary).toContain("Approver's note: Found a better price.");
+      // Nothing is changed on the second request, so nothing is sent.
+      const same = await sentForApprover(h);
+      await max.approveRequest(same.id, { note: '', categories: {} });
+      expect((await max.listSubmissionsForRequest(same.id)).filter((s) => s.type === 'changes')).toHaveLength(0);
+    });
+
+    it('lets an administrator add and delete rows when the approver buys, and counts the new rows', async () => {
+      const h = await makeHarness();
+      const { id } = await sentForApprover(h);
+      const max = h.as(MAX, APPROVED_AT);
+      const extra = await max.addEmptyLine(id);
+      expect(extra.rowNumber).toBe(3);
+      await max.updateLine(extra.id, { vendor: 'Cobalt Biosupply', description: 'Buffer', category: 'rdMaterials', amountCents: 60000 });
+      const withExtra = await max.getRequest(id);
+      expect(withExtra.lines.map((l) => l.vendor)).toEqual(['Acme Lab Supply', 'Northwind Office Supply', 'Cobalt Biosupply']);
+      expect(withExtra.request.approval.sent.map((g) => [g.vendor, g.cents]).sort()).toEqual([
+        ['Acme Lab Supply', 100000],
+        ['Cobalt Biosupply', 60000],
+        ['Northwind Office Supply', 8645]
+      ]);
+      await max.deleteLine(withExtra.lines[1].id);
+      const after = await max.getRequest(id);
+      expect(after.lines.map((l) => [l.rowNumber, l.vendor])).toEqual([
+        [1, 'Acme Lab Supply'],
+        [2, 'Cobalt Biosupply']
+      ]);
+      expect((await max.approveRequest(id, { note: '', categories: {} })).status).toBe('Approved');
+    });
+
+    it('does not let the request go back to the employee while rows the administrator added would be left behind', async () => {
+      const h = await makeHarness();
+      const { id } = await sentForApprover(h);
+      const max = h.as(MAX, APPROVED_AT);
+      const extra = await max.addEmptyLine(id);
+      expect((await refusal(max.returnRequest(id, 'Please look again.'))).message).toBe(notAllowed.reviewedRowsFirst('row 3'));
+      expect((await refusal(h.as(JANE, NOW).unsendRequest(id))).message).toBe(notAllowed.reviewedRowsByOther);
+      await max.deleteLine(extra.id);
+      expect((await max.returnRequest(id, 'Please look again.')).status).toBe('Returned');
+    });
+
+    it('adds rows only when the approver buys; the employee adds rows when the employee buys', async () => {
+      const h = await makeHarness();
+      const { id } = await sent(h);
+      const max = h.as(MAX, APPROVED_AT);
+      expect((await refusal(max.addEmptyLine(id))).message).toBe(notAllowed.addRowsApproverBuys);
+      // Changing what is there is still allowed.
+      expect((await max.updateRequest(id, { department: 'Chemistry' })).department).toBe('Chemistry');
+    });
+
+    it('still refuses an edit, and the approval, when the request was changed outside the app after it was sent', async () => {
+      const h = await makeHarness();
+      const { id, lines } = await sentForApprover(h);
+      h.editLineDirectly(lines[0].id, { amountCents: 150000 });
+      const max = h.as(MAX, APPROVED_AT);
+      expect((await refusal(max.updateLine(lines[1].id, { description: 'Changed' }))).message).toBe(notAllowed.changedSinceSent);
+      expect((await refusal(max.approveRequest(id, { note: '', categories: {} }))).message).toBe(notAllowed.changedSinceSent);
+    });
+
+    it('keeps the request locked for everyone else, and for an administrator once it is no longer awaiting approval', async () => {
+      const h = await makeHarness();
+      const { id, lines } = await sentForApprover(h);
+      expect((await refusal(h.as(JANE, NOW).updateLine(lines[0].id, { vendor: 'Changed' }))).message).toBe(notAllowed.locked);
+      expect((await refusal(h.as(SAM, NOW).updateLine(lines[0].id, { vendor: 'Changed' }))).message).toBe(messages.spNotFound);
+      const olive = h.as(OLIVE, APPROVED_AT);
+      await h.as(MAX, APPROVED_AT).approveRequest(id, { note: '', categories: {} });
+      // Approved, and Max approved it: it is not Olive's to change.
+      expect((await refusal(olive.updateLine(lines[0].id, { vendor: 'Changed' }))).message).toBe(notAllowed.buyerOnly);
     });
   });
 

@@ -12,7 +12,7 @@ import { hasReceipt, quoteFiles } from '../domain/receipts';
 import { CERTIFICATION, anyBoughtBefore, mustSendForApproval, sentRowsOf } from '../domain/purchaseRules';
 import { RECORDED_CERTIFICATION } from '../domain/recording';
 import { computeTotals } from '../domain/totals';
-import { ApprovalGroup, PurchaseLine, PurchaseRequest, SentRow, Submission } from '../domain/types';
+import { ApprovalGroup, PurchaseLine, PurchaseRequest, SentHeader, SentRow, Submission } from '../domain/types';
 import { Issue, approvalGroupsToSend, approvalStateOf, blockingIssues, validateRequest } from '../domain/validation';
 import { buildPurchasesCsv } from './csv';
 import { approvalEmailSubject, buildApprovalEmailSummary, buildSubmissionEmailSummary, submissionEmailSubject } from './email';
@@ -58,7 +58,7 @@ export class SubmissionBlockedError extends Error {
 /** The request needs approval (or is awaiting it) and cannot be submitted (P-006). */
 export class ApprovalRequiredError extends Error {}
 
-function emptySubmission(
+export function emptySubmission(
   request: PurchaseRequest,
   lines: readonly PurchaseLine[]
 ): Pick<
@@ -189,8 +189,10 @@ export interface PreparedApproval {
   warnings: Issue[];
   /** The vendor totals sent, each flagged if bought before approval (P-017); stored on the request. */
   sentGroups: ApprovalGroup[];
-  /** The rows as sent, for a request the approver buys (P-040); empty otherwise. Stored on the request. */
+  /** The rows as sent (P-040, P-069). Stored on the request, so the employee can be told what the approver changed. */
   sentRows: SentRow[];
+  /** The header fields as sent (P-069). Stored on the request with the rows. */
+  sentHeader: SentHeader;
   boughtBefore: boolean;
   sentOn: string;
 }
@@ -232,7 +234,8 @@ export function prepareApprovalRequest(
   return {
     warnings,
     sentGroups,
-    sentRows: approverBuys ? sentRowsOf(lines) : [],
+    sentRows: sentRowsOf(lines),
+    sentHeader: { businessPurpose: request.businessPurpose, department: request.department, projectCode: request.projectCode },
     boughtBefore: anyBoughtBefore(sentGroups),
     sentOn,
     submission: {

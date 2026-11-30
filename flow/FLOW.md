@@ -40,10 +40,13 @@ The approvers are the site Owners' addresses as they are when the package is mad
 |---|---|---|
 | Start | When a submission is ready | Checks the Purchase Submissions list (P-007) about every 5 minutes. Runs only for items whose Package status is Ready, one at a time |
 | 1 | Claim the submission | Sets Package status to Processing, so the same item is never handled twice |
-| 2 | If this is an approval request | Reads the item's Type (a choice column, read through its Value). Approval request: the approval branch, steps A1 and A2. Anything else, an empty Type included: the packaging branch, steps P1 to P5 |
+| 2 | If this is an approval request | Reads the item's Type (a choice column, read through its Value). Approval request: the approval branch, steps A1 and A2. Approval changes notice: the changes branch, steps N1 to N3 (P-069). Anything else, an empty Type included: the packaging branch, steps P1 to P5 |
 | A1 | Send approval email | Emails every approver in one message, from Max's account: the subject and summary the app wrote, and a link that opens the request in the app |
 | A2 | Mark approval sent | Sets Package status to Packaged, with the time and no error. The app shows "Approver emailed" |
 | A, on failure | On approval failure | If A1 or A2 fails or times out: sets Package status to Failed with the error, and emails the administrator a link to the flow run and to Needs attention. The email is sent even if setting Failed itself fails or times out |
+| N1 | Notice sent by an approver | Checks that the notice item was created by one of the approvers' addresses written into the package (the item's Created By). A notice made by anyone else is marked Failed and nothing is sent |
+| N2 | Get request creator, Creator address | Reads the Created By address of the request item itself (a REST read of the Purchase Requests list on the app's site), never an address written in the notice. The address must look like one address, or nothing is sent |
+| N3 | Send changes email, Mark changes email sent | Emails that creator the escaped summary of what the approver changed, with a link that opens the request, then sets Package status to Packaged. If a step fails, On changes notice failure sets Failed with the error and emails the administrator |
 | P1 | Cleaned folder name, Safe folder name | Takes the folder name the app wrote and replaces `" * : < > ? / \ \| # % ~ & { } '`, `..`, tabs and line breaks with `-`; trims it; limits it to 120 characters; uses `Submission-<ID>` if nothing is left |
 | P2 | Get attachments | Lists the files attached to the submission (the receipt copies, the quote copies and the CSV file) |
 | P3 | Check folder 1 and 2, create if missing | On the first run only, creates `Purchases` then `Purchases_To_Process` (Test: `Purchases_Test`, then `Purchases_To_Process`). Never creates year folders (travel D-009) |
@@ -181,3 +184,13 @@ Not yet run on a real site. Checked at the Test flow, in this order:
 2. **The flow connection can write.** With `App Output` restricted, the flow creates a `PR-####` folder, the files and the archive folder. Unverified: that Edit is enough to create folders with `addUsingPath`.
 3. **The backup folder check.** Remove `Ledger_Backups` from the Test folders and Run the backup: no file is written and an email names the folder. Put it back and Run again: two new files.
 4. **Nothing reaches the Executive Team site.** Its Accounting folder shows no new items after the Live flow has run. The older folders (PR-0006 to PR-0013) are untouched.
+
+## Points to confirm for the 1.0.8.0 change (P-068, P-069)
+
+All Unverified until the Test flow.
+
+1. **The notice branch imports and turns on.** The packaging branch now sits inside the changes notice branch, so the deepest action is six levels down. The limit is believed to be 8 (Unverified).
+2. **The trigger shows the item's Created By as `Author` with an `Email`.** The notice branch compares it with the approvers' addresses. If the connector does not return it, every notice is marked Failed ("not made by an approver") and Needs attention shows it; nothing is sent to anyone. Seen when: an approval with changes sends one email.
+3. **The REST read of the request creator returns `d.Author.EMail`.** Seen when: the email arrives at the person who made the request (not at the approver).
+4. **A request approved with no changes sends nothing.** The app makes no notice item then. Requests sent before 1.0.8.0 have no saved copy of what was sent, so approving them with changes also sends nothing.
+5. **Order of deployment.** The Set-up page makes the package, so the app is updated first. Until the new flow is on, the old flow treats a notice as a processing package: it finds no files and marks the notice Failed. Do not approve a changed request in that gap.

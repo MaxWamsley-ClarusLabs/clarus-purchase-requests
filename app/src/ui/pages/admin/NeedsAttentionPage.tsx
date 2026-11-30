@@ -61,7 +61,7 @@ export function NeedsAttentionPage(): React.ReactElement {
                     return (
                       <tr key={s.id} {...openRowProps(`Open ${s.requestNumber}`, () => app.navigate({ name: 'adminRequest', requestId: s.requestId }))}>
                         <td className="ctx-strong nowrap">{s.requestNumber}</td>
-                        <td className="nowrap">{s.type === 'approval' ? 'Approval email' : 'Package'}</td>
+                        <td className="nowrap">{s.type === 'approval' ? 'Approval email' : s.type === 'changes' ? 'Changes email' : 'Package'}</td>
                         <td>{s.submitterName}</td>
                         <td className="ctx-muted">
                           <DateTime value={s.submittedOn} />

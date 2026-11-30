@@ -202,10 +202,10 @@ describe('Site set-up (travel D-063)', () => {
     expect(choices('PurchaseRequests', 'RequestStatus')).toEqual(['Draft', 'Awaiting approval', 'Approved', 'Submitted', 'Returned', 'Processed']);
     expect(choices('PurchaseRequests', 'ReturnStage')).toEqual(['Approval', 'Processing']);
     expect(choices('PurchaseRequestLines', 'PaidBy')).toEqual(['Company', 'Employee']);
-    expect(choices('PurchaseRequestLines', 'Category')).toHaveLength(13);
+    expect(choices('PurchaseRequestLines', 'Category')).toHaveLength(14);
     expect(choices('PurchaseRequests', 'Buyer')).toEqual(['The approver buys it', 'I will buy it myself']);
     expect(choices('PurchaseRequestLines', 'Category')).toContain('R&D Materials & Supplies');
-    expect(choices('PurchaseSubmissions', 'SubmissionType')).toEqual(['Approval request', 'Processing package']);
+    expect(choices('PurchaseSubmissions', 'SubmissionType')).toEqual(['Approval request', 'Processing package', 'Approval changes notice']);
     expect(choices('PurchaseSubmissions', 'PackageStatus')).toEqual(['Uploading', 'Ready', 'Processing', 'Packaged', 'Failed']);
   });
 
@@ -416,7 +416,7 @@ describe('what is stored in the lists (docs/DATA_MODEL.md)', () => {
       ApprovedOn: null,
       ApprovedBy: null
     });
-    expect(JSON.parse(String(stored(site, 'PurchaseRequests', request.id).ApprovalRecord))).toEqual({
+    expect(JSON.parse(String(stored(site, 'PurchaseRequests', request.id).ApprovalRecord))).toMatchObject({
       sent: [{ key: 'acmelabsupply', vendor: 'Acme Lab Supply', cents: 100000, bought: false }],
       approved: [],
       earlier: []
@@ -1128,7 +1128,7 @@ describe('what approving and returning write (P-019)', () => {
     const [write] = requestWrites(site, from);
     expect(write).toMatchObject({ RequestStatus: 'Returned', ReturnNote: 'Please add a second quote.', ReturnStage: 'Approval' });
     for (const column of ['ApprovedById', 'ApprovedOn', 'ApprovalNote']) expect(Object.keys(write)).not.toContain(column);
-    expect(JSON.parse(String(write.ApprovalRecord))).toEqual({
+    expect(JSON.parse(String(write.ApprovalRecord))).toMatchObject({
       sent: [{ key: 'acmelabsupply', vendor: 'Acme Lab Supply', cents: 100000, bought: false }],
       approved: [],
       earlier: []

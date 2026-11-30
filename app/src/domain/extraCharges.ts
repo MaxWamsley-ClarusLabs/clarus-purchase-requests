@@ -16,8 +16,11 @@ export const EXTRA_KINDS: readonly ExtraKind[] = ['shipping', 'tax'];
 /** What the row made by each box says it is. */
 export const EXTRA_DESCRIPTION: Record<ExtraKind, string> = { shipping: 'Shipping', tax: 'Sales tax' };
 
-/** The category of a shipping row. Tax takes the category of the vendor's largest purchase. */
+/** The category of a shipping row. */
 export const SHIPPING_CATEGORY: CategoryId = 'shipping';
+
+/** The category of a tax row (P-067): 6235 Business Taxes, whatever the vendor's purchases are. */
+export const TAX_CATEGORY: CategoryId = 'taxes';
 
 /** A stored row kind as one of the known kinds; anything else is an ordinary row. */
 export function normalizeRowKind(value: unknown): RowKind {
@@ -46,21 +49,10 @@ export interface ExtraPlan {
   create?: LineChanges;
 }
 
-/** The category of the vendor's largest purchase that has one, the earliest row first on a tie; empty when none has. */
-function largestPurchaseCategory(items: readonly PurchaseLine[]): CategoryId | '' {
-  let best: PurchaseLine | undefined;
-  for (const row of items) {
-    if (!row.category) continue;
-    if (!best || (row.amountCents ?? 0) > (best.amountCents ?? 0)) best = row;
-  }
-  return best ? best.category : '';
-}
-
 /**
  * What typing `cents` into a vendor's shipping or tax box changes. An empty or zero box removes the
  * row. A box with an amount changes the row it keeps, or makes one that copies the vendor and the date
- * of its first purchase, with the shipping category, or for tax the category of the vendor's largest
- * purchase. The vendor's receipt covers the new row (P-049), whenever it is attached. The person
+ * of its first purchase, with the shipping category, or for tax the Business Taxes category. The vendor's receipt covers the new row (P-049), whenever it is attached. The person
  * buying can still change that row.
  */
 export function planExtraCharge(lines: readonly PurchaseLine[], key: string, kind: ExtraKind, cents: number | null, today: IsoDate): ExtraPlan {
@@ -78,7 +70,7 @@ export function planExtraCharge(lines: readonly PurchaseLine[], key: string, kin
     create: {
       vendor: items[0].vendor,
       description: EXTRA_DESCRIPTION[kind],
-      category: kind === 'shipping' ? SHIPPING_CATEGORY : largestPurchaseCategory(items),
+      category: kind === 'shipping' ? SHIPPING_CATEGORY : TAX_CATEGORY,
       date: items.find((l) => l.date)?.date ?? today,
       quantity: 1,
       amountCents: cents,

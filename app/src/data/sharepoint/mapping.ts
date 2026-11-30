@@ -13,6 +13,7 @@ import { SUGGESTED_FIELDS } from '../../domain/suggestions';
 import {
   ApprovalGroup,
   ApprovalRecord,
+  SentHeader,
   AttachedFile,
   BuyerId,
   FileKind,
@@ -63,6 +64,8 @@ export interface RequestItem {
   ApprovedBy?: SpPerson | null;
   /** The user ID of the person in ApprovedBy, which is the only person besides the owner whose rows count on a request the approver buys (SharePointDataService). */
   ApprovedById?: number | null;
+  /** The user ID of the administrator who changed the request while it awaited approval (P-068). Their rows count on the request, as the approver's do. */
+  ChangedById?: number | null;
   SubmittedOn: string | null;
   ProcessedOn: string | null;
   ProcessedBy?: SpPerson | null;
@@ -339,15 +342,26 @@ export function parseApprovalRecord(value: string | null | undefined): ApprovalR
     // The rows as sent are kept only when there are some, so a record from a request the employee buys reads as it always did.
     const rows = parseSentRows(parsed.rows);
     if (rows.length > 0) record.rows = rows;
+    const header = parseSentHeader(parsed.header);
+    if (header) record.header = header;
     return record;
   } catch {
     return emptyRecord();
   }
 }
 
+/** The header as sent, read only as text; absent unless all three fields are text (a record stored before it existed has none). */
+function parseSentHeader(value: unknown): SentHeader | undefined {
+  if (!isRecord(value)) return undefined;
+  const { businessPurpose, department, projectCode } = value;
+  if (typeof businessPurpose !== 'string' || typeof department !== 'string' || typeof projectCode !== 'string') return undefined;
+  return { businessPurpose, department, projectCode };
+}
+
 export function approvalRecordJson(record: ApprovalRecord): string {
   const rows = record.rows && record.rows.length > 0 ? { rows: record.rows } : {};
-  return JSON.stringify({ sent: record.sent, approved: record.approved, earlier: record.earlier, ...rows });
+  const header = record.header ? { header: record.header } : {};
+  return JSON.stringify({ sent: record.sent, approved: record.approved, earlier: record.earlier, ...rows, ...header });
 }
 
 // ---- Purchase Requests -----------------------------------------------------
@@ -433,6 +447,8 @@ export type RequestWrite = Partial<
   sentForApprovalOn?: string | null;
   approvedOn?: string | null;
   approvedById?: number | null;
+  /** The administrator who changed the request while it awaited approval (P-068). */
+  changedById?: number | null;
   submittedOn?: string | null;
   processedOn?: string | null;
   processedById?: number | null;
@@ -459,6 +475,7 @@ export function requestFields(changes: RequestWrite): Record<string, unknown> {
   if (changes.approvalNote !== undefined) out.ApprovalNote = changes.approvalNote;
   if (changes.approvedOn !== undefined) out.ApprovedOn = changes.approvedOn;
   if (changes.approvedById !== undefined) out.ApprovedById = changes.approvedById;
+  if (changes.changedById !== undefined) out.ChangedById = changes.changedById;
   if (changes.submittedOn !== undefined) out.SubmittedOn = changes.submittedOn;
   if (changes.processedOn !== undefined) out.ProcessedOn = changes.processedOn;
   if (changes.processedById !== undefined) out.ProcessedById = changes.processedById;
@@ -562,7 +579,7 @@ export function submissionFromItem(item: SubmissionItem, requestNo: string): Sub
     id: item.Id,
     requestId: int(item.RequestId),
     requestNumber: requestNo,
-    type: item.SubmissionType === SUBMISSION_TYPE_LABELS.approval ? 'approval' : 'package',
+    type: item.SubmissionType === SUBMISSION_TYPE_LABELS.approval ? 'approval' : item.SubmissionType === SUBMISSION_TYPE_LABELS.changes ? 'changes' : 'package',
     submissionNumber: count(item.SubmissionNumber),
     packageStatus: oneOf<PackageStatus>(item.PackageStatus, PACKAGE_STATUSES, 'Uploading'),
     folderName: str(item.FolderName),

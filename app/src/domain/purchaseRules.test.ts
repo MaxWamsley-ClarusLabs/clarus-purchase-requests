@@ -80,6 +80,7 @@ describe('the policy numbers and wording (P-004, P-005, P-010, P-012)', () => {
   it('has one category for each QuickBooks account Max listed, plus Other (P-038)', () => {
     expect(CATEGORIES.map((c) => [c.label, c.accountNumber])).toEqual([
       ['R&D Materials & Supplies', '6182'],
+      ['Business Taxes', '6235'],
       ['Equipment', '6175'],
       ['Advertising/Marketing/Website', '6500'],
       ['Computer, H/W & S/W Supplies', '6178'],
@@ -93,8 +94,8 @@ describe('the policy numbers and wording (P-004, P-005, P-010, P-012)', () => {
       ['Professional Services', '6050'],
       ['Other', '']
     ]);
-    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(13);
-    expect(new Set(CATEGORIES.map((c) => c.label)).size).toBe(13);
+    expect(new Set(CATEGORIES.map((c) => c.id)).size).toBe(14);
+    expect(new Set(CATEGORIES.map((c) => c.label)).size).toBe(14);
   });
 
   it('writes the account as its number and exact name; the administrator decides Equipment and Other (P-038)', () => {

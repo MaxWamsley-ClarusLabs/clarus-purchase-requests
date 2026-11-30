@@ -299,7 +299,8 @@ describe('a request the approver buys (P-037, P-039, P-040)', () => {
   it('does not ask the employee for the certification of a request the employee buys, at this step (P-028)', () => {
     const lines = [big({ files: [quote()] })];
     const prepared = prepareApprovalRequest(request(), lines, [], now, jane, 1);
-    expect(prepared.sentRows).toEqual([]);
+    expect(prepared.sentRows).toHaveLength(1);
+    expect(prepared.sentHeader.businessPurpose).toBe(request().businessPurpose);
     expect(prepared.submission.certificationText).toBe('');
   });
 

@@ -14,11 +14,12 @@ import { messages } from '../../domain/messages';
 import { cleanFileName, requestNumber } from '../../domain/naming';
 import { DEFAULT_BUYER, EMPTY_APPROVAL, findBuyer, groupsForApproved, matchesWhatWasSent } from '../../domain/purchaseRules';
 import { checkReceiptFile } from '../../domain/receipts';
-import { isEditable, mayBuy } from '../../domain/statuses';
+import { isDeletable, isEditable, mayBuy, mayReview } from '../../domain/statuses';
 import { computeTotals } from '../../domain/totals';
 import { AttachedFile, BuyerId, CurrentUser, FileKind, PurchaseLine, PurchaseRequest, Submission } from '../../domain/types';
 import { BackupFlowConfig } from '../../export/backupFlow';
 import { FlowConfig, FlowMode, LIVE_DESTINATION, TEST_FOLDERS } from '../../export/flowPackage';
+import { prepareChangesNotice } from '../../export/changesNotice';
 import { PreparedSubmission, prepareApprovalRequest, prepareSubmission } from '../../export/submission';
 import { fingerprintFile, uniqueName } from '../files';
 import { ApproveOptions, CategoryChoice, LineChanges, PurchaseDataService, RequestChanges, RequestWithLines } from '../PurchaseDataService';
@@ -214,7 +215,9 @@ export class MockDataService implements PurchaseDataService {
 
   async updateRequest(requestId: number, changes: RequestChanges): Promise<PurchaseRequest> {
     await this.pause();
-    const request = this.requestForEdit(requestId);
+    // An administrator may change the header fields while the request awaits approval (P-068).
+    const found = this.findRequestForRead(requestId);
+    const request = mayReview(found, this.user) ? found : this.requestForEdit(requestId);
     const buyerChanged = changes.buyer !== undefined && !!findBuyer(changes.buyer) && changes.buyer !== request.buyer;
     if (buyerChanged) {
       const refusal = buyerChangeRefusal(request.status);
@@ -236,17 +239,19 @@ export class MockDataService implements PurchaseDataService {
 
   async deleteRequest(requestId: number): Promise<void> {
     await this.pause();
-    const request = this.requestForEdit(requestId);
-    if (request.status !== 'Draft') throw new NotAllowedError(notAllowed.draftsOnly);
+    const request = this.findRequestForRead(requestId);
+    if (request.ownerEmail.toLowerCase() !== this.email) throw new NotAllowedError(notAllowed.notYours);
+    if (!isDeletable(request.status, request.submissionCount)) throw new NotAllowedError(notAllowed.deleteWhen);
+    if (this.linesOf(requestId).some((l) => (this.store.approverLineIds ?? []).includes(l.id))) throw new NotAllowedError(notAllowed.deleteReviewed);
     this.store.requests = this.store.requests.filter((r) => r.id !== requestId);
     this.store.lines = this.store.lines.filter((l) => l.requestId !== requestId);
-    // A draft has no submissions except one that stopped part-way while being sent.
+    // Its approval email and notice records go too.
     for (const s of this.submissionsOf(requestId)) this.removeSubmission(s.id);
     this.changed();
   }
 
   async addLinesFromFiles(requestId: number, files: File[], kind: FileKind): Promise<PurchaseLine[]> {
-    const { editor } = this.requestForChange(requestId);
+    const { editor } = this.requestForChange(requestId, true);
     const added: PurchaseLine[] = [];
     for (const f of files) {
       if (!checkReceiptFile(f.name, f.size).ok) continue; // the screen reports refused files
@@ -262,7 +267,7 @@ export class MockDataService implements PurchaseDataService {
 
   async addEmptyLine(requestId: number): Promise<PurchaseLine> {
     await this.pause();
-    const { editor } = this.requestForChange(requestId);
+    const { editor } = this.requestForChange(requestId, true);
     const line = this.newLine(requestId, {});
     this.store.lines.push(line);
     this.markAddedBy(line, editor);
@@ -362,7 +367,7 @@ export class MockDataService implements PurchaseDataService {
       approvalRounds: round,
       sentForApprovalOn: prepared.sentOn,
       boughtBeforeApproval: prepared.boughtBefore,
-      approval: approvalWhenSent(request.approval, prepared.sentGroups, prepared.sentRows),
+      approval: approvalWhenSent(request.approval, prepared.sentGroups, prepared.sentRows, prepared.sentHeader),
       returnNote: '',
       lastChanged: prepared.sentOn
     });
@@ -534,6 +539,23 @@ export class MockDataService implements PurchaseDataService {
     const at = toLocalDateTime(this.now());
     // As on SharePoint, a return stage is cleared only if there is one.
     const clearReturnStage = request.returnStage !== '';
+    // What the approver changed since the employee sent it, told to the employee (P-069).
+    const notice = prepareChangesNotice({
+      request: { ...request, approvedBy: this.user.displayName, approvedByEmail: this.email, approvedOn: at },
+      lines,
+      approverName: this.user.displayName,
+      approvalNote: options.note,
+      now: at
+    });
+    if (notice)
+      this.store.submissions.push({
+        ...notice,
+        id: this.store.nextSubmissionId++,
+        packageStatus: 'Ready',
+        folderLink: '',
+        packagedAt: '',
+        errorMessage: ''
+      });
     this.update(request, {
       status: 'Approved',
       approval: approvalWhenApproved(request.approval, groupsForApproved(lines, request.approval.sent, request.buyer)),
@@ -554,6 +576,7 @@ export class MockDataService implements PurchaseDataService {
     const request = this.mustFindRequest(requestId);
     if (request.ownerEmail.toLowerCase() !== this.email) throw new NotAllowedError(notAllowed.notYours);
     if (request.status !== 'Awaiting approval') throw new NotAllowedError(notAllowed.unsendWhen);
+    if (this.linesOf(requestId).some((l) => (this.store.approverLineIds ?? []).includes(l.id))) throw new NotAllowedError(notAllowed.reviewedRowsByOther);
     const clearApproval = holdsApproval(request);
     this.update(request, { status: 'Draft', returnNote: '', returnStage: '', approval: approvalWhenReturned(request.approval), lastChanged: this.stamp() });
     if (clearApproval) this.update(request, { approvedOn: '', approvedBy: '', approvedByEmail: '', approvalNote: '' });
@@ -575,6 +598,11 @@ export class MockDataService implements PurchaseDataService {
         const rows = rowsPhrase(added);
         throw new NotAllowedError(mayBuy(request, this.user) ? notAllowed.addedRowsFirst(rows) : notAllowed.addedRowsByApprover(request.approvedBy, rows));
       }
+    }
+    if (request.status === 'Awaiting approval') {
+      // Rows an administrator added while reviewing are not the employee's, who could not change them once it is back (P-068).
+      const added = this.linesOf(requestId).filter((l) => (this.store.approverLineIds ?? []).includes(l.id));
+      if (added.length > 0) throw new NotAllowedError(notAllowed.reviewedRowsFirst(rowsPhrase(added)));
     }
     // As on SharePoint, the approver, time and note are cleared only if the request holds an approval.
     const clearApproval = holdsApproval(request);
@@ -827,6 +855,10 @@ export class MockDataService implements PurchaseDataService {
     request.totalCompanyCents = totals.companyCents;
     request.totalRequestCents = totals.requestCents;
     request.lastChanged = this.stamp();
+    // Only an administrator changes a request that awaits approval: what was sent follows what they changed (P-068).
+    if (request.status === 'Awaiting approval') {
+      request.approval = { ...request.approval, sent: groupsForApproved(this.linesOf(requestId), request.approval.sent, request.buyer) };
+    }
   }
 
   /** Confirms the categories of a request's rows as the approver or administrator chose (P-024). Every choice is checked first. */
@@ -866,12 +898,19 @@ export class MockDataService implements PurchaseDataService {
   /**
    * A request whose rows and files the signed-in person may change: the approver
    * who approved a request the approver buys, while it is Approved (P-037,
-   * P-040), or the owner as in `requestForEdit`. A category the approver chooses
-   * is confirmed by them.
+   * P-040), any administrator while it awaits approval (P-068), or the owner as
+   * in `requestForEdit`. A category the approver chooses is confirmed by them.
+   * `adds` is true when a row is being added.
    */
-  private requestForChange(requestId: number): { request: PurchaseRequest; editor: LineEditor } {
+  private requestForChange(requestId: number, adds = false): { request: PurchaseRequest; editor: LineEditor } {
     const request = this.findRequestForRead(requestId);
     if (mayBuy(request, this.user)) return { request, editor: { buyer: 'approver', approverName: this.user.displayName } };
+    if (mayReview(request, this.user)) {
+      // The approver approves what was sent and what they changed in the app; a change made outside the app stops the edit (P-019).
+      if (!matchesWhatWasSent(this.linesOf(requestId), request.approval.sent, request.buyer)) throw new NotAllowedError(notAllowed.changedSinceSent);
+      if (adds && request.buyer !== 'approver') throw new NotAllowedError(notAllowed.addRowsApproverBuys);
+      return { request, editor: { buyer: request.buyer, approverName: this.user.displayName } };
+    }
     if (request.ownerEmail.toLowerCase() !== this.email) {
       throw new NotAllowedError(this.user.isAdministrator && request.buyer === 'approver' ? notAllowed.buyerOnly : notAllowed.notYours);
     }

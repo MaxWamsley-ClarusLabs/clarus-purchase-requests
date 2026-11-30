@@ -269,6 +269,14 @@ export function AdminRequestPage(props: { requestId: number }): React.ReactEleme
             ) : null}
             {request.status === 'Awaiting approval' ? (
               <>
+                <button
+                  className="ctx-btn ctx-btn-secondary"
+                  disabled={busy}
+                  onClick={() => app.navigate({ name: 'request', requestId: request.id, step: 'details' })}
+                >
+                  <Icon name="edit" size={16} />
+                  Change this request
+                </button>
                 <button className="ctx-btn ctx-btn-secondary" disabled={busy} onClick={() => setDialog('return')}>
                   <Icon name="undo" size={16} />
                   Return with a note

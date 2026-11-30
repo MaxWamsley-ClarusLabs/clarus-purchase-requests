@@ -48,7 +48,11 @@ export const APP_LIST_MARKER = 'Purchase Requests app:';
 export const PACKAGE_STATUSES: readonly PackageStatus[] = ['Uploading', 'Ready', 'Processing', 'Packaged', 'Failed'];
 
 /** The Type column's choices, by the value the app uses (P-018). */
-export const SUBMISSION_TYPE_LABELS: Record<SubmissionType, string> = { approval: 'Approval request', package: 'Processing package' };
+export const SUBMISSION_TYPE_LABELS: Record<SubmissionType, string> = {
+  approval: 'Approval request',
+  package: 'Processing package',
+  changes: 'Approval changes notice'
+};
 
 /** The Returned at column's choices, by the value the app uses. The app's '' is an empty column. */
 export const RETURN_STAGE_LABELS: Record<Exclude<ReturnStage, ''>, string> = { approval: 'Approval', processing: 'Processing' };
@@ -95,6 +99,7 @@ export const LISTS: Record<ListKey, ListDef> = {
       note('ApprovalNote', 'Approval note'),
       when('ApprovedOn', 'Approved'),
       person('ApprovedBy', 'Approved by'),
+      person('ChangedBy', 'Changed by administrator'),
       when('SubmittedOn', 'Submitted'),
       when('ProcessedOn', 'Processed'),
       person('ProcessedBy', 'Processed by')

@@ -153,6 +153,14 @@ export const CATEGORIES: readonly Category[] = [
     needsReview: false
   },
   {
+    id: 'taxes',
+    label: 'Business Taxes',
+    covers: 'Sales tax and other taxes on a purchase. Shipping goes under Shipping/Postage',
+    ...account('6235', 'Business Taxes'),
+    needsDescription: false,
+    needsReview: false
+  },
+  {
     id: 'equipment',
     label: 'Equipment',
     covers: 'Equipment. The administrator decides whether it is expensed or capitalized',

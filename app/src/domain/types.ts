@@ -19,7 +19,7 @@ export type RequestStatus = 'Draft' | 'Awaiting approval' | 'Approved' | 'Submit
 export type PackageStatus = 'Uploading' | 'Ready' | 'Processing' | 'Packaged' | 'Failed';
 
 /** An approval request only emails the approvers; a package creates the request folder (P-018). */
-export type SubmissionType = 'approval' | 'package';
+export type SubmissionType = 'approval' | 'package' | 'changes';
 
 /** Which step a return came at, for wording only. */
 export type ReturnStage = 'approval' | 'processing' | '';
@@ -27,6 +27,7 @@ export type ReturnStage = 'approval' | 'processing' | '';
 /** One per QuickBooks account the employee may choose, plus Other (P-038). */
 export type CategoryId =
   | 'rdMaterials'
+  | 'taxes'
   | 'equipment'
   | 'advertising'
   | 'computer'
@@ -146,6 +147,19 @@ export interface ApprovalRecord {
    * stored before this existed.
    */
   rows?: SentRow[];
+  /**
+   * The header fields as the employee sent them, kept with `rows` so the
+   * employee can be told what the approver changed before approving (P-069).
+   * Absent on a record stored before this existed.
+   */
+  header?: SentHeader;
+}
+
+/** The request's header fields as they were sent for approval. Text only; never shown as HTML. */
+export interface SentHeader {
+  businessPurpose: string;
+  department: string;
+  projectCode: string;
 }
 
 /** One row as it was sent for approval (P-040). Text and numbers only; never shown as HTML. */

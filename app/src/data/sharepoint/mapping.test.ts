@@ -144,6 +144,7 @@ describe('list definitions (docs/DATA_MODEL.md)', () => {
       'ApprovalNote',
       'ApprovedOn',
       'ApprovedBy',
+      'ChangedBy',
       'SubmittedOn',
       'ProcessedOn',
       'ProcessedBy'
@@ -219,7 +220,7 @@ describe('list definitions (docs/DATA_MODEL.md)', () => {
     expect(choices('lines', 'PaidBy')).toEqual(['Company', 'Employee']);
     expect(choices('submissions', 'PackageStatus')).toEqual(['Uploading', 'Ready', 'Processing', 'Packaged', 'Failed']);
     expect(PACKAGE_STATUSES).toEqual(['Uploading', 'Ready', 'Processing', 'Packaged', 'Failed']);
-    expect(choices('submissions', 'SubmissionType')).toEqual(['Approval request', 'Processing package']);
+    expect(choices('submissions', 'SubmissionType')).toEqual(['Approval request', 'Processing package', 'Approval changes notice']);
   });
 
   it('have the defaults, indexes and identity columns the set-up page relies on', () => {
@@ -696,7 +697,8 @@ describe('reading a submission', () => {
   });
 
   it('reads the type from its choice, and an unknown or empty type as a package', () => {
-    expect(SUBMISSION_TYPE_LABELS).toEqual({ approval: 'Approval request', package: 'Processing package' });
+    expect(SUBMISSION_TYPE_LABELS).toEqual({ approval: 'Approval request', package: 'Processing package', changes: 'Approval changes notice' });
+    expect(submissionFromItem(submissionItem({ SubmissionType: 'Approval changes notice' }), 'PR-0042').type).toBe('changes');
     expect(submissionFromItem(submissionItem({ SubmissionType: 'Approval request' }), 'PR-0042').type).toBe('approval');
     expect(submissionFromItem(submissionItem({ SubmissionType: 'Processing package' }), 'PR-0042').type).toBe('package');
     for (const value of [null, '', 'approval', 'Approval', 'Something'])

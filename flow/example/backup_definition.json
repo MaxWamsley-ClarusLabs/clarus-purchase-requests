@@ -111,7 +111,7 @@
               "type": "Query",
               "inputs": {
                 "from": "@body('Get_all_lines')?['value']",
-                "where": "@contains(body('Bought_request_ids'), item()?['RequestId'])"
+                "where": "@contains(body('Bought_request_ids'), int(item()?['RequestId']))"
               }
             },
             "Stamp": {

@@ -590,6 +590,66 @@ function definitionOf(config: CheckedFlowConfig): Record<string, unknown> {
     )
   };
 
+  // Changes notice scope (P-069): when an approver approved a request after changing it, the employee who made the
+  // request is told what changed. Two things come from outside the item and are never taken from its text: who may
+  // make a notice (the approvers' addresses, fixed in the package) and who gets it (the address of the request's own
+  // creator, read from the request item itself, so a notice item cannot name another recipient). A notice made by
+  // anyone else is marked Failed and sends nothing. Reading the creator's address and the notice's author is
+  // Unverified until the checkpoint (flow/FLOW.md).
+  const noticeSenders = `createArray(${config.approvalRecipients.map((a) => lit(a.toLowerCase())).join(', ')})`;
+  const NOT_SENT = "The changes email was not sent: it was not made by an approver, or the request creator's address could not be read.";
+  const creatorUri = "_api/web/lists/getbytitle('Purchase Requests')/items(@{int(triggerBody()?['RequestId'])})?$select=Author/EMail&$expand=Author";
+  const creator = "outputs('Creator_address')";
+  const addressUsable =
+    `and(contains(${creator}, '@'), not(contains(${creator}, ' ')), not(contains(${creator}, ';')), not(contains(${creator}, ',')), ` +
+    `not(contains(${creator}, '<')), greater(length(${creator}), 5), less(length(${creator}), 255))`;
+  const noticeBody =
+    `<div style="${EMAIL_STYLE}"><h3>Your purchase request was approved with changes</h3><p>${summaryHtml}</p>` +
+    `<p>You can see the request in Purchase Requests: <a href="${appUrl}#/request/@{triggerBody()?['RequestId']}/review">Purchase Requests</a></p></div>`;
+  const notice: Record<string, unknown> = {
+    Notice_sent_by_an_approver: {
+      runAfter: {},
+      type: 'Compose',
+      inputs: `@contains(${noticeSenders}, toLower(coalesce(triggerBody()?['Author']?['Email'], '')))`
+    },
+    Get_request_creator: http({ destinationSiteUrl: config.siteUrl }, 'GET', creatorUri, { Notice_sent_by_an_approver: OK }),
+    Creator_address: {
+      runAfter: { Get_request_creator: OK },
+      type: 'Compose',
+      inputs: "@toLower(trim(coalesce(body('Get_request_creator')?['d']?['Author']?['EMail'], '')))"
+    },
+    If_the_notice_can_be_sent: {
+      runAfter: { Creator_address: OK },
+      type: 'If',
+      expression: { and: [{ equals: ["@outputs('Notice_sent_by_an_approver')", true] }, { equals: [`@${addressUsable}`, true] }] },
+      actions: {
+        Send_changes_email: email({}, `@{${creator}}`, "@{triggerBody()?['EmailSubject']}", noticeBody),
+        Mark_changes_email_sent: patchSubmission({ Send_changes_email: OK }, config, {
+          'PackageStatus/Value': 'Packaged',
+          PackagedAt: '@{utcNow()}',
+          ErrorMessage: ''
+        })
+      },
+      else: {
+        actions: {
+          Mark_changes_email_not_sent: patchSubmission({}, config, { 'PackageStatus/Value': 'Failed', ErrorMessage: NOT_SENT })
+        }
+      }
+    }
+  };
+  const noticeError = `coalesce(first(body('Failed_notice_steps'))?['error']?['message'], ${lit('Sending the changes email, or recording that it was sent, failed. See the flow run.')})`;
+  const onNoticeFailure: Record<string, unknown> = {
+    Failed_notice_steps: { runAfter: {}, type: 'Query', inputs: { from: "@result('Changes_notice')", where: "@equals(item()?['status'], 'Failed')" } },
+    Mark_notice_failed: patchSubmission({ Failed_notice_steps: OK }, config, { 'PackageStatus/Value': 'Failed', ErrorMessage: `@{${noticeError}}` }),
+    Send_notice_failure_email: email(
+      { Mark_notice_failed: ['Succeeded', 'Failed', 'TimedOut'] },
+      config.adminEmail,
+      `Purchase changes email failed: ${reportLabel}`,
+      `<div style="${EMAIL_STYLE}"><p>The changes email failed: @{${htmlTextExpression(noticeError)}}</p>` +
+        `<p><a href="@{${runLink}}">Open the flow run</a> &middot; <a href="${appUrl}#/admin/attention">Open Needs attention</a></p></div>`
+    )
+  };
+
   return {
     $schema: 'https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#',
     contentVersion: '1.0.0.0',
@@ -623,10 +683,25 @@ function definitionOf(config: CheckedFlowConfig): Record<string, unknown> {
           Approval_email: { runAfter: {}, type: 'Scope', actions: approval },
           On_approval_failure: { runAfter: { Approval_email: ['Failed', 'TimedOut'] }, type: 'Scope', actions: onApprovalFailure }
         },
+        // The changes notice is its own branch inside this one, so a type this flow does not know (or none) still
+        // falls to the packaging branch it always did, and never to an email.
         else: {
           actions: {
-            Package: { runAfter: {}, type: 'Scope', actions: pkg },
-            On_failure: { runAfter: { Package: ['Failed', 'TimedOut'] }, type: 'Scope', actions: onFailure }
+            If_this_is_a_changes_notice: {
+              runAfter: {},
+              type: 'If',
+              expression: { and: [{ equals: ["@triggerBody()?['SubmissionType']?['Value']", 'Approval changes notice'] }] },
+              actions: {
+                Changes_notice: { runAfter: {}, type: 'Scope', actions: notice },
+                On_changes_notice_failure: { runAfter: { Changes_notice: ['Failed', 'TimedOut'] }, type: 'Scope', actions: onNoticeFailure }
+              },
+              else: {
+                actions: {
+                  Package: { runAfter: {}, type: 'Scope', actions: pkg },
+                  On_failure: { runAfter: { Package: ['Failed', 'TimedOut'] }, type: 'Scope', actions: onFailure }
+                }
+              }
+            }
           }
         }
       }

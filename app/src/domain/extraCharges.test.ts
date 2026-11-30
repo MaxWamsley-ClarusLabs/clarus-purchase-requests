@@ -45,14 +45,16 @@ describe('the shipping and tax boxes (P-048, P-049)', () => {
     });
   });
 
-  it("puts tax in the category of the vendor's largest purchase", () => {
-    const plan = planExtraCharge(rows(), ACME, 'tax', 880, '2026-10-20');
-    expect(plan.create).toMatchObject({ description: 'Sales tax', category: 'computer', rowKind: 'tax', amountCents: 880 });
+  it('puts tax in Business Taxes and shipping in Shipping/Postage, whatever the vendor bought (P-067)', () => {
+    const tax = planExtraCharge(rows(), ACME, 'tax', 880, '2026-10-20');
+    expect(tax.create).toMatchObject({ description: 'Sales tax', category: 'taxes', rowKind: 'tax', amountCents: 880 });
+    const shipping = planExtraCharge(rows(), ACME, 'shipping', 500, '2026-10-20');
+    expect(shipping.create).toMatchObject({ description: 'Shipping', category: 'shipping', rowKind: 'shipping' });
   });
 
-  it('leaves the category empty when no purchase of the vendor has one yet, and uses today when there is no date', () => {
+  it('gives a tax row its category even when no purchase of the vendor has one yet, and uses today when there is no date', () => {
     const lines = [buildLine({ id: 'a', rowNumber: 1, vendor: 'Acme', category: '', date: '', amountCents: 500, files: [] })];
-    expect(planExtraCharge(lines, vendorKey('Acme'), 'tax', 40, '2026-10-20').create).toMatchObject({ category: '', date: '2026-10-20' });
+    expect(planExtraCharge(lines, vendorKey('Acme'), 'tax', 40, '2026-10-20').create).toMatchObject({ category: 'taxes', date: '2026-10-20' });
   });
 
   it("makes a row even before the vendor's receipt is attached, because the receipt covers it whenever it comes", () => {

@@ -82,7 +82,7 @@ describe('request statuses (P-006, P-027)', () => {
   });
 
   it('says which request status each kind of submission is for', () => {
-    expect(STATUS_FOR_SUBMISSION).toEqual({ approval: 'Awaiting approval', package: 'Submitted' });
+    expect(STATUS_FOR_SUBMISSION).toEqual({ approval: 'Awaiting approval', package: 'Submitted', changes: 'Approved' });
   });
 });
 

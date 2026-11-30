@@ -23,6 +23,7 @@ import { PACKAGE_ATTENTION_MINUTES, STATUS_FOR_SUBMISSION, mayBuy, submissionNee
 import {
   ApprovalGroup,
   ApprovalRecord,
+  SentHeader,
   BuyerId,
   CategoryId,
   CurrentUser,
@@ -52,7 +53,8 @@ export const notAllowed = {
   /** An administrator records a purchase on a request that is not theirs to record, or that is already sent (P-051). */
   recordWhen: 'Only a draft of your own that the approver buys can be recorded as a purchase.',
   unsendWhen: 'Only a request that is still waiting for approval can be unsent. It has moved on, so refresh the page.',
-  draftsOnly: 'Only drafts can be deleted.',
+  /** Delete is for a request that has not been sent for processing (P-070). */
+  deleteWhen: 'This request has already been sent for processing, so it cannot be deleted here. Ask the administrator.',
   /** The approver buys the request, so the employee has nothing to submit (P-037). */
   approverBuys: 'The approver buys this request, so there is nothing for you to submit.',
   /** The one who approved a request the approver buys is the one who buys it (P-037). */
@@ -69,6 +71,16 @@ export const notAllowed = {
     `${who || 'The approver'} added ${rows} to this request while buying it, so it cannot be returned yet. They need to delete ${
       rows.startsWith('rows ') ? 'them' : 'it'
     }, and then it can be returned.`,
+  /** An administrator changed a request while it awaited approval and added rows (P-068): the employee cannot change those rows, so the request cannot go back until they are deleted. */
+  reviewedRowsFirst: (rows: string) =>
+    `You added ${rows} to this request while reviewing it, so it cannot go back to the employee yet. Delete ${rows.startsWith('rows ') ? 'them' : 'it'}, then return it.`,
+  reviewedRowsByOther:
+    'An administrator added rows to this request while it awaited approval, so it cannot be unsent. Ask the approver to approve or return it.',
+  deleteReviewed: 'An administrator changed this request while it awaited approval, so it cannot be deleted here. Ask the administrator.',
+  /** Rows an administrator adds belong to the administrator, so the employee could not attach receipts to them when the employee buys (P-068). */
+  addRowsApproverBuys:
+    'Rows can be added to a request while it awaits approval only when the approver buys it. Return it to the employee, who can add the row.',
+  reviewedByOther: 'Another administrator has already added rows to this request. They need to finish with it, or delete their rows, before you add more.',
   reviewFirst: (rows: string) =>
     `Confirm the category of ${rows} first: the account depends on a decision. Use Confirm categories, then mark the request processed.`,
   approveWhen: 'Only a request that is awaiting approval can be approved.',
@@ -383,25 +395,37 @@ export function buyerChangeEffects(
  * later return cannot make a vendor bought after its approval look bought
  * before it.
  */
-export function approvalWhenSent(previous: ApprovalRecord, sent: ApprovalGroup[], rows: SentRow[] = []): ApprovalRecord {
-  return { sent, approved: [], earlier: approvalsSoFar(previous), ...(rows.length > 0 ? { rows } : {}) };
+export function approvalWhenSent(previous: ApprovalRecord, sent: ApprovalGroup[], rows: SentRow[] = [], header?: SentHeader): ApprovalRecord {
+  return { sent, approved: [], earlier: approvalsSoFar(previous), ...(rows.length > 0 ? { rows } : {}), ...(header ? { header } : {}) };
 }
 
 /** The record once the approver approves: what was sent, what is approved now, and the earlier approvals as they were. */
 export function approvalWhenApproved(previous: ApprovalRecord, approved: ApprovalGroup[]): ApprovalRecord {
-  return { sent: previous.sent, approved, earlier: previous.earlier, ...(previous.rows ? { rows: previous.rows } : {}) };
+  return {
+    sent: previous.sent,
+    approved,
+    earlier: previous.earlier,
+    ...(previous.rows ? { rows: previous.rows } : {}),
+    ...(previous.header ? { header: previous.header } : {})
+  };
 }
 
 /** The record once the request is returned at the approval step: nothing approved now; what was sent and the earlier approvals are kept. */
 export function approvalWhenReturned(previous: ApprovalRecord): ApprovalRecord {
-  return { sent: previous.sent, approved: [], earlier: previous.earlier, ...(previous.rows ? { rows: previous.rows } : {}) };
+  return {
+    sent: previous.sent,
+    approved: [],
+    earlier: previous.earlier,
+    ...(previous.rows ? { rows: previous.rows } : {}),
+    ...(previous.header ? { header: previous.header } : {})
+  };
 }
 
 // ---- Submissions ------------------------------------------------------------
 
 /** Approval requests first, then packages, each newest first (PurchaseDataService.listSubmissionsForRequest). */
 export function sortSubmissionsForRequest(submissions: readonly Submission[]): Submission[] {
-  const rank = (s: Submission) => (s.type === 'approval' ? 0 : 1);
+  const rank = (s: Submission) => (s.type === 'approval' ? 0 : s.type === 'package' ? 1 : 2);
   return [...submissions].sort((a, b) => rank(a) - rank(b) || b.submissionNumber - a.submissionNumber || b.id - a.id);
 }
 

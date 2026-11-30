@@ -477,16 +477,15 @@ try {
   );
   check((await p.getByText('Row 1 receipt', exact).count()) === 1, "The shipping row is covered by the vendor's receipt on row 1, with no step of its own");
   check((await shippingBox.inputValue()) === '15.20', 'The shipping box shows what is kept');
-  const northwindCategory = await p.getByLabel('Row 2 category', exact).inputValue();
   const taxBox = p.getByLabel('Tax for Northwind Office Supply', exact);
   await taxBox.fill('2.10');
   await taxBox.press('Enter');
   await p.getByLabel('Row 4 total', exact).waitFor();
   check(
     (await p.getByLabel('Row 4 what was bought and why', exact).inputValue()) === 'Sales tax' &&
-      (await p.getByLabel('Row 4 category', exact).inputValue()) === northwindCategory &&
+      (await p.getByLabel('Row 4 category', exact).inputValue()) === 'taxes' &&
       (await p.getByLabel('Row 4 total', exact).inputValue()) === '2.10',
-    "A filled tax box makes a Sales tax row in the category of that vendor's purchase"
+    'A filled tax box makes a Sales tax row in the Business Taxes category (P-067)'
   );
   await taxBox.fill('');
   await taxBox.press('Enter');
@@ -822,10 +821,16 @@ try {
     .locator('tbody tr')
     .filter({ has: p.locator('.ctx-badge', { hasText: /^Draft$/ }) })
     .count();
+  // A request not yet sent for processing can be deleted (P-070); one sent for processing cannot.
+  const sentRowsWithDelete = await p
+    .locator('tbody tr')
+    .filter({ has: p.locator('.ctx-badge', { hasText: /^(Submitted|Purchased|Processed)$/ }) })
+    .filter({ has: p.getByRole('button', { name: /^Delete PR-/ }) })
+    .count();
   check(
-    deletable >= 1 && deletable === draftRows,
-    'Every draft row has a Delete button, and no other row has one',
-    `${deletable} buttons, ${draftRows} drafts`
+    deletable >= 1 && deletable >= draftRows && sentRowsWithDelete === 0,
+    'Every draft row has a Delete button, and a request sent for processing has none',
+    `${deletable} buttons, ${draftRows} drafts, ${sentRowsWithDelete} sent rows with one`
   );
   const colors = await p.$$eval('tbody tr .ctx-badge', (els) => els.map((el) => [el.textContent.trim(), getComputedStyle(el).backgroundColor]));
   const byLabel = new Map(colors);

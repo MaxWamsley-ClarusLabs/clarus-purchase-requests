@@ -22,7 +22,15 @@ import {
 } from '../../domain/purchaseRules';
 import { checkReceiptFile, hasReceipt, receiptFiles, receiptSourceRow } from '../../domain/receipts';
 import { marksAfterEdit, readingChanges, shouldReadReceipt, vendorMemoryChanges } from '../../domain/suggestions';
-import { LINE_APPROVAL_DISPLAY, approvalStateDisplay, isEditable, mayBuy, requestStatusDisplay, submissionStatusDisplay } from '../../domain/statuses';
+import {
+  LINE_APPROVAL_DISPLAY,
+  approvalStateDisplay,
+  isEditable,
+  mayBuy,
+  mayReview,
+  requestStatusDisplay,
+  submissionStatusDisplay
+} from '../../domain/statuses';
 import { computeTotals } from '../../domain/totals';
 import { FileKind, PurchaseLine, PurchaseRequest, Submission, TEXT_MAX_LENGTH } from '../../domain/types';
 import {
@@ -330,7 +338,9 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
   const approverBuys = request?.buyer === 'approver';
   const buying = !!request && mayBuy(request, app.user);
   const ownerEdits = !!request && isEditable(request.status, request.buyer) && sameEmail(request.ownerEmail, app.user.email);
-  const editable = ownerEdits || buying;
+  // An administrator changes a request that awaits approval, rows and details, and approves it on the approval page (P-068).
+  const reviewing = !!request && mayReview(request, app.user);
+  const editable = ownerEdits || buying || reviewing;
   // An administrator recording a purchase they already made (P-051): their own draft that the approver buys. It is
   // checked as the approved purchase it becomes (receipts needed, no quote or link asked), and the receipts, the
   // shipping and tax boxes and the other buying tools are there, as when buying.
@@ -728,21 +738,22 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
   const freshRequest = !request.businessPurpose.trim() && !request.projectCode.trim() && lines.length === 0;
   // The approval state is worth a note when something is still to be done about it.
   const approvalNote = state === 'needed' || state === 'pending' || state === 'changed' ? approvalStateDisplay(state, request.buyer).label : undefined;
-  const statusMetric = editable
-    ? undefined
-    : {
-        label: 'Status',
-        value: <Badge tone={status.tone}>{status.label}</Badge>,
-        note:
-          state === 'pending' && approvalNote
-            ? `${approvalNote}${request.sentForApprovalOn ? `, sent ${request.sentForApprovalOn}` : ''}`
-            : (approvalNote ??
-              (request.status === 'Processed'
-                ? `Processed ${request.processedOn}`
-                : request.status === 'Submitted'
-                  ? `${request.buyer === 'approver' ? 'Purchased' : 'Submitted'} ${request.submittedOn}`
-                  : ''))
-      };
+  const statusMetric =
+    editable && !reviewing
+      ? undefined
+      : {
+          label: 'Status',
+          value: <Badge tone={status.tone}>{status.label}</Badge>,
+          note:
+            state === 'pending' && approvalNote
+              ? `${approvalNote}${request.sentForApprovalOn ? `, sent ${request.sentForApprovalOn}` : ''}`
+              : (approvalNote ??
+                (request.status === 'Processed'
+                  ? `Processed ${request.processedOn}`
+                  : request.status === 'Submitted'
+                    ? `${request.buyer === 'approver' ? 'Purchased' : 'Submitted'} ${request.submittedOn}`
+                    : ''))
+        };
   const sidePreview = wide && showPreview;
   const openFile = (lineId: string, fileId: string) => {
     setSelectedLineId(lineId);
@@ -752,7 +763,7 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
   };
   const selectedLine = lines.find((l) => l.id === selectedLineId);
   const title = request.businessPurpose.trim() || 'New purchase request';
-  const subtitle = `${request.requestNumber}, step ${STEP_NUMBER[props.step]} of 3${editable ? '' : `. ${status.help}`}`;
+  const subtitle = `${request.requestNumber}, step ${STEP_NUMBER[props.step]} of 3${editable && !reviewing ? '' : `. ${status.help}`}`;
   const instructionsButton = (
     <button className="ctx-btn ctx-btn-secondary" onClick={app.openInstructions}>
       <Icon name="book" size={16} />
@@ -776,7 +787,7 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
         <Icon name="arrowRight" size={16} />
       </button>
     );
-  else if (editable)
+  else if (editable && !reviewing)
     primary = (
       <button
         className="ctx-btn ctx-btn-primary"
@@ -830,6 +841,19 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
         busy={busy}
         onUnsend={() => setConfirm('unsend')}
       />
+      {reviewing ? (
+        <div className="ctx-banner purple">
+          <Icon name="edit" />
+          <div style={{ flex: 1 }}>
+            <strong>You are reviewing this request.</strong> Change anything you need: the details, or the rows (their vendor, item, category and amount, and
+            adding or removing rows). Changes save as you go. Approve or return it from the approval page, and when you approve, {request.ownerName} is emailed
+            what you changed.
+          </div>
+          <button className="ctx-btn ctx-btn-secondary ctx-btn-small" onClick={() => app.navigate({ name: 'adminRequest', requestId: request.id })}>
+            Back to approval
+          </button>
+        </div>
+      ) : null}
       {recording ? (
         <div className="ctx-banner purple">
           <Icon name="check" />
@@ -854,7 +878,7 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
           request={request}
           lines={lines}
           issues={shownIssues}
-          editable={ownerEdits}
+          editable={ownerEdits || reviewing}
           onChange={changeRequest}
           departmentOptions={departmentOptions}
           approvers={approvers}
@@ -865,7 +889,7 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
         <div className={`ctx-expenses-layout ${sidePreview ? '' : 'no-preview'}`} ref={layoutRef}>
           <div className="ctx-stack">
             {/* The employee of a request the approver buys sends quotes; the approver attaches the receipts one row at a time (P-037). */}
-            {ownerEdits ? (
+            {ownerEdits || reviewing ? (
               <DropZone
                 onFiles={addFiles}
                 disabled={busy}
@@ -965,7 +989,7 @@ export function RequestWorkspace(props: { requestId: number; step: RequestStep }
           request={request}
           lines={lines}
           issues={issues}
-          editable={editable}
+          editable={editable && !reviewing}
           buying={buyingTools}
           recording={recording}
           state={state}
@@ -1456,7 +1480,7 @@ function DetailsStep(props: {
                 </label>
               ))}
             </div>
-            {editable && !canChooseBuyer ? <div className="ctx-hint">Who buys this cannot be changed once the request has been approved.</div> : null}
+            {editable && !canChooseBuyer ? <div className="ctx-hint">Who buys this cannot be changed once the request has been sent.</div> : null}
           </div>
           {fixed('approver', 'Approver', approverLabel(props.approvers))}
           {fixed(

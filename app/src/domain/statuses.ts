@@ -94,6 +94,14 @@ export function isEditable(status: RequestStatus, buyer: BuyerId = 'self'): bool
 }
 
 /**
+ * Whether the owner may delete a request (P-070): any request that has not been sent for processing. A package
+ * puts a folder, a CSV and Ledger rows on file, so a request that has one is not deleted from the app.
+ */
+export function isDeletable(status: RequestStatus, submissionCount: number): boolean {
+  return submissionCount === 0 && (status === 'Draft' || status === 'Returned' || status === 'Awaiting approval' || status === 'Approved');
+}
+
+/**
  * Whether this person is the one who buys the request now (P-037): the
  * approver who approved a request the approver buys, while it is Approved. They
  * may change its rows, attach the receipt and mark it purchased (P-040).
@@ -106,6 +114,16 @@ export function mayBuy(request: Pick<PurchaseRequest, 'buyer' | 'status' | 'appr
     request.approvedByEmail.trim() !== '' &&
     request.approvedByEmail.trim().toLowerCase() === user.email.trim().toLowerCase()
   );
+}
+
+/**
+ * Whether this person may change the request while it awaits approval (P-068):
+ * any administrator, in the app, rows and header fields. What they change is
+ * recorded, the employee is told when they approve, and the approval check
+ * (P-019) follows the changes made in the app, not changes made outside it.
+ */
+export function mayReview(request: Pick<PurchaseRequest, 'status'>, user: Pick<CurrentUser, 'isAdministrator'>): boolean {
+  return user.isAdministrator && request.status === 'Awaiting approval';
 }
 
 /** The statuses in which an approver or administrator can confirm or change categories (P-012, P-024). */
@@ -134,4 +152,4 @@ export function submissionNeedsAttention(s: Pick<Submission, 'packageStatus' | '
 }
 
 /** The request status a submission of each type is for: an approval request while the request awaits approval, a package while it is submitted. */
-export const STATUS_FOR_SUBMISSION: Record<SubmissionType, RequestStatus> = { approval: 'Awaiting approval', package: 'Submitted' };
+export const STATUS_FOR_SUBMISSION: Record<SubmissionType, RequestStatus> = { approval: 'Awaiting approval', package: 'Submitted', changes: 'Approved' };

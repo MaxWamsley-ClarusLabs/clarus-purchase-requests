@@ -657,6 +657,58 @@ Max said that about 95% of purchases are bought by the person who approves them,
 
 ---
 
+## P-067. Business Taxes is a category, and tax rows use it
+
+- **Date:** 2026-11-30
+- **Status:** Decided (Max, 2026-11-30: "6235 Business Taxes", "yes"). Version 1.0.8.0.
+- **Decision:** A category **Business Taxes** (QuickBooks 6235) is near the top of the category list. The tax row a Vendor totals box makes starts as Business Taxes whatever the vendor's purchases are; the shipping row starts as Shipping/Postage. The employee or approver can still change either.
+- **Not changed:** the QuickBooks account list. A sub-account 6238 "Business Taxes:Taxes-Sales Tax" exists in QuickBooks; Max chose 6235.
+- **Where a change goes:** `app/src/domain/purchaseRules.ts` (category), `app/src/domain/extraCharges.ts` (`TAX_CATEGORY`). Set-up "Update the lists" adds the new choice.
+
+---
+
+## P-068. An administrator can change a request while it awaits approval
+
+- **Date:** 2026-11-30
+- **Status:** Decided (Max, 2026-11-30: "i want to be able to change anything and everything"). The limits below are **Provisional (Claude, awaiting Max)**. Version 1.0.8.0.
+- **Decision:**
+  1. **Change this request** on the approval page opens the request for an administrator while its status is Awaiting approval: the details (business purpose, department, project code) and every row, including deleting rows. Changes save as they are made, and what was sent for approval follows what the administrator changed, so the approval is not refused (P-019). A change made outside the app is still refused.
+  2. **Rows are added only when the approver buys the request** (the usual case). When the employee buys, the employee attaches the receipts, and SharePoint would hide an administrator's row from the employee; the administrator returns it so the employee adds the row.
+  3. **One administrator's added rows at a time**, recorded in a new column **Changed by administrator** on Purchase Requests (set only while that administrator's rows are on the request).
+  4. **Return and Unsend are blocked while rows an administrator added are on the request** (the employee could not see or remove them). Delete the rows first. Delete (P-070) is blocked for the same reason.
+  5. **Who buys it cannot be changed here.** The category an administrator chooses is confirmed by them.
+  6. **Not included:** changes after approval. The approver who buys already changes rows then (P-040).
+- **Why:** the employee can read and change only their own items, so a row written by an administrator needs these limits (item-level permissions, P-019).
+- **Unverified:** SharePoint item permissions on a row an administrator adds to an employee's request (tested only against the in-memory fake); checked at the install.
+- **Where a change goes:** `app/src/domain/statuses.ts` (`mayReview`), `SharePointDataService.ts` and `MockDataService.ts` (`requestForChange`, `recordReview`), `app/src/ui/pages/RequestWorkspace.tsx`.
+
+---
+
+## P-069. The employee is emailed what the approver changed
+
+- **Date:** 2026-11-30
+- **Status:** Decided in principle (Max, 2026-11-30: "b sounds good either way", an email, no old-versus-new screen). The recipient and trigger rules are **Provisional (Claude, awaiting Max)**. Version 1.0.8.0.
+- **Decision:**
+  1. When the approver approves a request that differs from what the employee sent, the app makes a **changes notice** (a Purchase Submissions item of the new type "Approval changes notice") with plain text listing the changed details (was and now), the rows that were changed or removed, the rows that are new or changed now, the total was and now, and the approver's note.
+  2. **No notice when nothing changed**, when the approver approves their own request, and for a request sent before 1.0.8.0 (the app did not keep a copy of what was sent, so there is nothing to compare).
+  3. **The flow sends it** to the address of the person who created the request, read by the flow from the request item itself, never from text in the notice, and only for a notice created by one of the approvers' addresses written into the flow package. Anything else is marked Failed and sends nothing.
+  4. The notice is created before the approval is written and handed to the flow after, so a failure creating it approves nothing.
+- **Unverified:** the trigger's `Author` email, the REST read of the creator, the nesting of one more level; see `flow/FLOW.md` "Points to confirm for the 1.0.8.0 change".
+- **Deployment order:** update the app, press Update the lists, then make and import the new Purchase Requests flow from Set-up (new On, old Off, never deleted). Until then the old flow marks a notice Failed (no files), so no changed request should be approved in that gap.
+- **Where a change goes:** `app/src/export/changesNotice.ts` (text), `app/src/export/flowPackage.ts` (branch), `approveRequest` in both data services.
+
+---
+
+## P-070. Delete on My requests covers any request not yet sent for processing
+
+- **Date:** 2026-11-30
+- **Status:** Decided that a Delete button is wanted (Max, 2026-11-30: "i want a delete button on the my requests page"). Which requests it covers is **Provisional (Claude, awaiting Max)**. Version 1.0.8.0. Extends P-062.
+- **Decision:** The owner can delete a request in Draft, Returned, Awaiting approval or Approved status when nothing was ever sent for processing (SubmissionCount 0), after a confirmation. Submitted and Processed requests, and a request returned after it was packaged, cannot be deleted: they have a folder, a CSV and Ledger rows on file. The request, its rows and its approval email and notice records go to the site's recycle bin. A request an administrator added rows to while it awaited approval cannot be deleted by the employee (P-068).
+- **Why not Submitted or Processed:** deleting those would remove what the Ledger and the folders refer to. If Max wants an administrator delete for test requests, it is a separate decision.
+- **Where a change goes:** `isDeletable` in `app/src/domain/statuses.ts`; `deleteRequest` in both data services.
+
+---
+
 ## Status of strategy items
 
 Items in `docs/STRATEGY.md` labelled **Open** remain open until Max answers. See `docs/QUESTIONS_FOR_MAX.md`.

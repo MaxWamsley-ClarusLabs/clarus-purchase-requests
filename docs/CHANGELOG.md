@@ -333,3 +333,9 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 |---|---|---|
 | **Install handoff** | `docs/HANDOFF_INSTALL_1.0.7.0.md` | A prompt Max pastes into a chat that operates his browser, to install version 1.0.7.0 in parts with stops: look first, optional App Output restriction (list only, Max decides removals), replace the app, the two flows, the new button. Adapted from `docs/UPDATE_1.0.5.0.md` and `docs/UPDATE_1.0.7.0.md`. No code, no Microsoft 365 read or write by Claude |
 
+## 2026-11-30. Filing the install documents in Internal Records (outside systems, at Max's request)
+
+- **Read (Microsoft 365 connector, read only, at Max's request "save to correct folder, use the file naming rules"):** `AI_File Naming Rules.md` (rules v1.7), the listing of `Accounting and Receipts / Purchases App` and its `1.0.3.0` folder, the Folder Map and the Filing Change Log (read to find the entry format and the current lines; not written), and the two `Purchase Requests` year folders earlier the same day.
+- **Written (Max's request is the approval, rules section 3):** two folders in `Internal Records / Accounting and Receipts / Purchases App`: `1.0.7.0` (empty, for the package) and `AI Notes`; and two files in `AI Notes`: `AI_Install Handoff Prompt - Purchase Requests 1.0.7.0 - 2026-11-30.md` and `AI_Update Steps - Purchase Requests 1.0.7.0 - 2026-11-30.md`. Byte counts checked on upload (8157 and 2254).
+- **Not done, on purpose:** the 6.8 MB package was not uploaded (the connector's limit is 1 MB; Max places it in `1.0.7.0` himself). The Folder Map and the Filing Change Log were not edited: both were changed by other chats the same day and can only be rewritten whole, so Claude gave Max the lines to paste (the rules allow this, section 3).
+

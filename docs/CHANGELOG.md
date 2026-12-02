@@ -370,3 +370,9 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Checked on the pushed code:** format, type check, 993 unit tests (986 under Jest), `npm run build` (package 1.0.8.0), 186 browser checks with no browser errors, no committed real receipts, secrets or `.sppkg`, decision numbers unique. The package Max holds and the package built here have the same application code: the main bundle differs only in three file-name references (39 bytes), and the shared chunk only in a file-name reference and one build-folder path string (`/home/user/...` against `/home/claude/...`) embedded by the PDF library.
 - **Changed:** `docs/STATUS.md` (the line saying the source was missing now says it is in GitHub and verified); `docs/HANDOFF_1.0.8.0_CHANGES.md` (its first paragraph said the code was not committed; a note says it was); `docs/PENDING_1.0.8.0_BRIEF.md` removed, because it said the code was missing and repeated the brief that `docs/HANDOFF_1.0.8.0_CHANGES.md` now holds. No app code changed.
 
+## 2026-12-02. Handoff prompt for the finance chat (no app change)
+
+| What | Files | Why |
+|---|---|---|
+| **Finance handoff** | `docs/HANDOFF_FINANCE_LEDGER_POSTING.md` | A prompt Max pastes into a finance chat to find receipts and facts for purchase requests and to decide, from evidence, which requests made before the Ledger are already in QuickBooks and which are not. QuickBooks and the folders are read-only for that chat; Max enters and marks Posted. Written from the project records; no Microsoft 365 or QuickBooks read or write by Claude. The folder locations are marked "confirm with a live listing" because they were not re-read |
+

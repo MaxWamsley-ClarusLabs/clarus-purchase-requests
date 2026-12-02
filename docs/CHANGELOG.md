@@ -379,4 +379,5 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 ## 2026-12-02. List of changes for the next version (records only)
 
 - **Added:** `docs/NEXT_VERSION_CHANGES.md` with three requested changes (open a file in a new tab, a bigger Files panel, a sidebar open and close button), what the app does today for each (read from `ui/components/ReceiptPreview.tsx`, `ui/components/Sidebar.tsx`, `ui/theme.ts`, `ui/App.tsx`), the options and a recommendation. No app code changed; nothing is built until Max answers and says go.
+- **Updated (same day):** item 1 of `docs/NEXT_VERSION_CHANGES.md` after Max said he likes how the Ledger's receipt link opens a file in a new tab. Read `ui/pages/admin/LedgerPage.tsx` (an ordinary link, `target="_blank"`, to the library file) and `SharePointDataService.filePreviewUrl` (request-page files are shown from a memory copy). Options rewritten; still nothing built.
 

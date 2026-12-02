@@ -5,8 +5,10 @@ A running list. Nothing here is built until Max answers the questions and says g
 ## 1. Open a receipt or quote in a new browser tab (asked 2026-12-02)
 
 **Today:** the Files panel (request page and approval page) shows the file in a frame. Its only button is Hide or Close. There is no way to open the file in its own tab.
-**Options:** (A) an **Open in new tab** button in the Files panel header; (B) the same button also on each file in the file list; (C) clicking inside the PDF cannot be used, because the browser's PDF viewer inside the frame takes the click.
-**Recommendation:** A. The file is opened from the app's own memory copy (as the preview is), so SharePoint's download settings cannot block it. Unverified until the real site: that the browser allows the new tab from SharePoint.
+**Max's note (2026-12-02):** he likes how the Ledger does it: its receipt link opens the file in a new tab. He wants the same feel here.
+**How the Ledger does it:** an ordinary link to the file in the SharePoint library (the receipt archive), opened in a new tab by SharePoint's own viewer. That is Verified on Max's real site. It works for the archive copy because that is a library file. The files on the request page are list attachments, which SharePoint may download instead of showing (Unverified), and the app shows them from a memory copy on purpose, so the site's download settings cannot block the preview.
+**Options:** (A) make the **file name in the Files panel a link**, like the Ledger's, and add an **Open in new tab** button, both opening the app's memory copy in a new tab (works the same for every file, even a draft; the tab's address is a temporary `blob:` address that cannot be bookmarked or shared); (B) A, but for a request already packaged the link opens the archive copy exactly as the Ledger does (a normal SharePoint address), and the memory copy is used only before that; (C) link straight to the attachment's SharePoint address, like the Ledger (simplest; may download instead of showing).
+**Recommendation:** A. B only if you want the address to be a normal SharePoint link after packaging.
 **Status:** proposed, waiting for Max.
 
 ## 2. A bigger Files panel (asked 2026-12-02)

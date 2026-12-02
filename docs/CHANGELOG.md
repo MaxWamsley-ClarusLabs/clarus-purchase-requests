@@ -376,3 +376,7 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 |---|---|---|
 | **Finance handoff** | `docs/HANDOFF_FINANCE_LEDGER_POSTING.md` | A prompt Max pastes into a finance chat to find receipts and facts for purchase requests and to decide, from evidence, which requests made before the Ledger are already in QuickBooks and which are not. QuickBooks and the folders are read-only for that chat; Max enters and marks Posted. Written from the project records; no Microsoft 365 or QuickBooks read or write by Claude. The folder locations are marked "confirm with a live listing" because they were not re-read |
 
+## 2026-12-02. List of changes for the next version (records only)
+
+- **Added:** `docs/NEXT_VERSION_CHANGES.md` with three requested changes (open a file in a new tab, a bigger Files panel, a sidebar open and close button), what the app does today for each (read from `ui/components/ReceiptPreview.tsx`, `ui/components/Sidebar.tsx`, `ui/theme.ts`, `ui/App.tsx`), the options and a recommendation. No app code changed; nothing is built until Max answers and says go.
+

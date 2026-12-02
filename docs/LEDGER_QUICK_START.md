@@ -4,8 +4,9 @@ You work in the **Ledger** page of the Purchase Requests app. It lists every pur
 
 ## Each line, in order
 
+0. **One row is one request and one vendor**, with the whole total (items, shipping and tax). Click the arrow beside the request number to see the items. The receipt link is only on the vendor row.
 1. **Open the receipt** (the file name in the Receipt column). It opens in a new tab. Check the vendor, date and total against the line.
-2. **Choose the account.** A line starts with its category's account. Change it if QuickBooks should have another.
+2. **Choose the account.** Choose it on the vendor row and every item inside takes it. It says Mixed while the items differ. Open the row to change one item.
 3. **Choose the class.** Always your choice. QuickBooks needs a class on every line, so a line cannot be Posted without one.
 4. **Enter it in QuickBooks** as set out in `Clarus_Accounting_SOP.md`.
 5. **Tick the line and choose Mark Posted.** The app records your name and the time. Tick many lines to post them together. If one cannot be posted, none is, and the message names it.

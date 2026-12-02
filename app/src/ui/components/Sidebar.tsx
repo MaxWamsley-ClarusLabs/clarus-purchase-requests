@@ -66,6 +66,18 @@ export function Sidebar(props: Props): React.ReactElement {
 
   return (
     <nav className="ctx-sidebar" aria-label="Purchase Requests">
+      <div className="ctx-sidebar-top">
+        <button
+          type="button"
+          className="ctx-sidebar-toggle"
+          onClick={props.onToggleCollapsed}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          <Icon name="panel" size={20} />
+        </button>
+      </div>
       <div className="ctx-brand">
         <img src={props.logoUrl} alt="Clarus" />
         <div className="ctx-hide-collapsed">
@@ -149,15 +161,6 @@ export function Sidebar(props: Props): React.ReactElement {
           <strong>{props.user.displayName}</strong>
           {props.user.isAdministrator ? 'Administrator' : props.user.isBookkeeper ? 'Bookkeeper' : 'Employee'}
         </div>
-        <button
-          className="ctx-btn ctx-btn-small ctx-btn-sidebar"
-          onClick={props.onToggleCollapsed}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          <Icon name={collapsed ? 'expand' : 'collapse'} size={15} />
-          <span className="ctx-hide-collapsed">Collapse</span>
-        </button>
       </div>
     </nav>
   );

@@ -382,3 +382,14 @@ Max asked for the flow's output to leave the Executive Team site (retired). Afte
 - **Updated (same day):** item 1 of `docs/NEXT_VERSION_CHANGES.md` after Max said he likes how the Ledger's receipt link opens a file in a new tab. Read `ui/pages/admin/LedgerPage.tsx` (an ordinary link, `target="_blank"`, to the library file) and `SharePointDataService.filePreviewUrl` (request-page files are shown from a memory copy). Options rewritten; still nothing built.
 - **Updated (same day):** `docs/NEXT_VERSION_CHANGES.md`: item 1 decided (Max chose option A for opening a file); item 4 added (a grouped Ledger, with two mock-up images made by rewriting the real Ledger's table in a browser page on this computer; nothing in the app changed; the images are in the chat only). Read `ui/pages/admin/LedgerPage.tsx` and the Ledger's styling.
 
+
+## 2026-12-02. Version 1.0.9.0: grouped Ledger, Files panel, sidebar button (P-071 to P-074)
+
+| What | Files | Why |
+|---|---|---|
+| **Grouped Ledger (P-074)** | `app/src/domain/ledgerGroups.ts` (new, 17 tests in `ledgerGroups.test.ts`), `app/src/ui/pages/admin/LedgerRows.tsx` (new), `app/src/ui/pages/admin/LedgerPage.tsx` (rewritten around groups), `app/src/ui/theme.ts` | Max: one row for each request and vendor with its total (items, shipping, tax), the receipt link only on that row, an account or class on the row sets every item. View only: nothing stored changes, no list or flow change. Excel and the backup stay one row per line. |
+| **Files panel (P-071, P-072)** | `app/src/ui/components/ReceiptPreview.tsx`, `Icon.tsx`, `theme.ts`, `theme.test.ts` | The file name is a link and an Open in new tab button opens the app's own copy in a new tab; a drag handle (remembered, keyboard too) sets the width; the frame fills the window height. |
+| **Sidebar button (P-073)** | `app/src/ui/components/Sidebar.tsx`, `Icon.tsx`, `theme.ts` | An icon button at the top replaces the Collapse button at the bottom; remembered as before. |
+| **Instructions, SOP, quick start** | `app/src/content/instructions.ts`, `docs/SOP.md` (Part A regenerated, Part D edited), `docs/LEDGER_QUICK_START.md` | Words for the new Ledger, the Files panel and the sidebar. |
+| **Browser script** | `app/preview/tools/screenshots.mjs` | The Ledger section rewritten for rows of requests and vendors (opening, totals, receipt only on the row, apply to a row, Mixed, posting a row); new checks for the file link and new tab, the drag handle and remembered width, and the sidebar button. |
+| **Records and version** | `docs/DECISIONS.md` (P-071 to P-074), `docs/NEXT_VERSION_CHANGES.md`, `docs/UPDATE_1.0.9.0.md`, `docs/STATUS.md`, `app/config/package-solution.json` (1.0.9.0, both places) | Package version raised so SharePoint takes the update. |

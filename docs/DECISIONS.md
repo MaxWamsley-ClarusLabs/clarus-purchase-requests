@@ -709,6 +709,48 @@ Max said that about 95% of purchases are bought by the person who approves them,
 
 ---
 
+## P-071. Open a file from the Files panel in a new browser tab
+
+- **Date:** 2026-12-02
+- **Status:** Decided (Max, 2026-12-02: "for open file do option A"). Version 1.0.9.0.
+- **Decision:** In the Files panel (request page and approval page) the file name is a link and there is an **Open in new tab** button. Both open a copy the app fetches itself (as for the panel, so the site's download settings cannot block it), in a new tab. The tab is opened first, while the click still counts, and pointed at the copy when it is ready. The copy is not released until the page is closed.
+- **Not chosen:** the archive address, as the Ledger does (B), and the plain attachment address (C), which SharePoint may download instead of showing (Unverified).
+- **Where a change goes:** `app/src/ui/components/ReceiptPreview.tsx`.
+
+---
+
+## P-072. The Files panel can be resized and fills the window height
+
+- **Date:** 2026-12-02
+- **Status:** Decided that the panel can be dragged bigger (Max, 2026-12-02). The drag handle, the limits and the full-height frame are **Provisional (Claude, awaiting Max)**. Version 1.0.9.0.
+- **Decision:** A handle on the panel's left edge (also the left and right arrow keys) sets its width, between 300 pixels and 85% of the window (at most 1100). The width is remembered in the browser (`ctx-files-width`) and applies beside the grid and over the page. The frame fills the window height instead of 460 pixels. Widening it beside the grid narrows the grid, which scrolls.
+- **Where a change goes:** `useFilesWidth` in `ReceiptPreview.tsx`; `.ctx-preview*` in `app/src/ui/theme.ts`.
+
+---
+
+## P-073. An icon button at the top of the sidebar opens and closes it
+
+- **Date:** 2026-12-02
+- **Status:** Decided (Max, 2026-12-02: "sidebar do recommended", option A). Version 1.0.9.0.
+- **Decision:** The Collapse button at the bottom of the sidebar is replaced by an icon button at the top, like QuickBooks'. It still closes the sidebar to the narrow icon strip, and the choice is remembered as before (`ctx-sidebar-collapsed`). The sidebar still closes by itself on narrow windows.
+- **Where a change goes:** `app/src/ui/components/Sidebar.tsx`, `app/src/ui/App.tsx`.
+
+---
+
+## P-074. The Ledger shows one row for each request and vendor, with the items inside
+
+- **Date:** 2026-12-02
+- **Status:** Decided (Max, 2026-12-02: "i like the proposed ledgar except only have the receipt link in the main PR not the drop down items"; "yes one PR per vendor"; "shipping and tax should be included in the total PR row but it needs to be for each vendor... the total needs to be the actual total (item plus ship plus tax)"). Choosing an account or class on the row sets it on every item, shipping and tax lines included: that follows Max's rule for the PR row and is **Provisional (Claude, awaiting Max)**. Version 1.0.9.0. Extends P-052 to P-060.
+- **Decision:**
+  1. A group is one request and one vendor (vendor names matched ignoring capitals, spaces and punctuation, as for receipts). A line with no vendor is a group of its own. The row shows the vendor's total (every line: items, shipping, tax), who paid, the one receipt link, and the account and class.
+  2. Items open under the row. They have no receipt link. A single-line group is one row.
+  3. An account or class chosen on the row is set on every item that is not posted (all or nothing), and an item can still be changed alone. The row shows **Mixed** when its items differ.
+  4. Mark Posted, Set back to Not posted, Apply to selected, the tabs, search, Show only, Sort by and the sidebar count work on the row. A row is shown whole if any of its items matches, and a part-posted row is in both tabs (the tab counts and the sidebar count are rows).
+  5. **Nothing stored changes.** Account, class, note and Posted stay on each line (P-054); the grouping is only a view. Download Excel and the nightly backup stay one row for each line. No list change, no Update the lists, no flow change.
+- **Where a change goes:** `app/src/domain/ledgerGroups.ts` (rules, tested), `app/src/ui/pages/admin/LedgerRows.tsx` and `LedgerPage.tsx`.
+
+---
+
 ## Status of strategy items
 
 Items in `docs/STRATEGY.md` labelled **Open** remain open until Max answers. See `docs/QUESTIONS_FOR_MAX.md`.

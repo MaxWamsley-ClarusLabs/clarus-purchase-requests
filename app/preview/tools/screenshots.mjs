@@ -221,6 +221,30 @@ try {
   await p.getByRole('dialog', { name: 'Files' }).waitFor();
   await p.waitForTimeout(500);
   await shot(p, '04-purchases-quote-slide-over', false);
+  // The file name is a link, and a button opens it in a new tab (P-071).
+  const filesPanel = p.getByRole('dialog', { name: 'Files' });
+  check((await filesPanel.getByRole('link', { name: 'acme-lab-supply-quote.pdf' }).count()) === 1, 'The Files panel shows the file name as a link');
+  const [tab] = await Promise.all([p.context().waitForEvent('page'), filesPanel.getByRole('button', { name: 'Open in new tab' }).click()]);
+  await tab.waitForURL((u) => u.href !== 'about:blank');
+  check(tab.url() !== 'about:blank' && tab.url() !== '', 'Open in new tab opens the file in a new tab', tab.url());
+  await tab.close();
+  const [tab2] = await Promise.all([p.context().waitForEvent('page'), filesPanel.getByRole('link', { name: 'acme-lab-supply-quote.pdf' }).click()]);
+  await tab2.waitForURL((u) => u.href !== 'about:blank');
+  check(tab2.url() !== 'about:blank', 'Clicking the file name also opens it in a new tab', tab2.url());
+  await tab2.close();
+  // The panel can be made wider by dragging its left edge, and the width is remembered (P-072).
+  const widthBefore = (await filesPanel.boundingBox()).width;
+  const handle = await filesPanel.getByRole('separator').boundingBox();
+  await p.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(handle.x - 200, handle.y + handle.height / 2, { steps: 8 });
+  await p.mouse.up();
+  const widthAfter = (await filesPanel.boundingBox()).width;
+  check(widthAfter > widthBefore + 150, 'Dragging the left edge makes the Files panel wider', `${widthBefore} to ${widthAfter}`);
+  check((await p.evaluate(() => window.localStorage.getItem('ctx-files-width'))) === String(Math.round(widthAfter)), 'The chosen width is remembered');
+  const frameHeight = (await filesPanel.locator('.ctx-preview-frame').boundingBox()).height;
+  check(frameHeight > 500, 'The file fills the height of the window', String(frameHeight));
+  await shot(p, '04b-files-panel-wider', false);
   await p.keyboard.press('Escape');
   check(
     (await p.getByRole('button', { name: 'Row 1: attach another quote', exact: true }).isVisible()) &&
@@ -683,7 +707,7 @@ try {
   await shot(p, '33-employee-site-not-set-up', false);
   await p.close();
 
-  // ---- The Ledger (P-052 to P-057) -------------------------------------------------
+  // ---- The Ledger (P-052 to P-057, grouped by request and vendor in P-074) ---------
 
   // A bookkeeper lands on the Ledger and sees nothing else an administrator can do.
   p = await open('bea', '');
@@ -691,9 +715,53 @@ try {
   check(await p.getByRole('heading', { name: 'Ledger' }).first().isVisible(), 'A bookkeeper opens on the Ledger');
   check((await p.getByRole('button', { name: 'Approvals' }).count()) === 0, 'A bookkeeper does not see the administrator pages');
   check((await p.locator('.ctx-user').textContent()).includes('Bookkeeper'), 'The sidebar says the person is a bookkeeper');
-  check((await p.getByRole('tab', { name: /^Not posted \(5\)/ }).count()) === 1, 'The Ledger counts five lines not posted and two posted');
-  check(await p.getByRole('tab', { name: /^Posted \(2\)/ }).isVisible(), 'The Posted tab counts two lines');
+  check(
+    (await p.getByRole('tab', { name: /^Not posted \(3\)/ }).count()) === 1,
+    'The Ledger counts three entries not posted (one for each request and vendor) and two posted'
+  );
+  check(await p.getByRole('tab', { name: /^Posted \(2\)/ }).isVisible(), 'The Posted tab counts two entries');
+  // The sidebar's open and close button is an icon at the top, and the choice is remembered (P-073).
+  const toggle = p.getByRole('button', { name: 'Collapse sidebar', exact: true });
+  check(
+    (await toggle.count()) === 1 && (await p.getByRole('button', { name: /^Collapse$/ }).count()) === 0,
+    'The sidebar has one icon button to close it, and no Collapse button at the bottom'
+  );
+  check((await toggle.boundingBox()).y < (await p.locator('.ctx-brand').boundingBox()).y, 'The sidebar button is at the top of the sidebar');
+  await toggle.click();
+  check((await p.locator('.ctx-app.ctx-collapsed').count()) === 1, 'The button closes the sidebar to its icons');
+  check(
+    (await p.getByRole('button', { name: 'Expand sidebar', exact: true }).getAttribute('aria-expanded')) === 'false',
+    'The button says it can open the sidebar'
+  );
+  await p.reload();
+  await p.waitForSelector('.ctx-ledger-table');
+  check((await p.locator('.ctx-app.ctx-collapsed').count()) === 1, 'A closed sidebar stays closed when the page is opened again');
+  await p.getByRole('button', { name: 'Expand sidebar', exact: true }).click();
+  check((await p.locator('.ctx-app.ctx-collapsed').count()) === 0, 'The button opens the sidebar again');
+  const groupRows = p.locator('tr.ctx-ledger-group');
+  check((await groupRows.count()) === 3, 'The Not posted tab has one row for each request and vendor');
+  const cobalt = groupRows.filter({ hasText: 'PR-0039' });
+  check(
+    (await cobalt.locator('.ctx-ledger-total').textContent()) === '$234.00',
+    'A vendor row shows the whole total: the item plus its shipping ($215.50 + $18.50)'
+  );
+  check((await p.locator('tr.ctx-ledger-item').count()) === 0, 'The items are hidden until a row is opened');
+  check((await cobalt.locator('.ctx-ledger-receipt a').count()) === 1, 'The receipt link is on the vendor row');
   await shot(p, '43-ledger');
+
+  // Open a vendor row: its items show, with no receipt link of their own.
+  await p.getByRole('button', { name: /Show the 2 items of PR-0039, Cobalt Biosupply/ }).click();
+  check((await p.locator('tr.ctx-ledger-item').count()) === 2, 'Opening a vendor row shows its two items');
+  check((await p.locator('tr.ctx-ledger-item .ctx-ledger-receipt a').count()) === 0, 'The items have no receipt link: it is only on the vendor row');
+  check(
+    (await p.getByLabel('PR-0039 Cobalt Biosupply account', exact).inputValue()) === '',
+    'The vendor row shows Mixed while its items have different accounts'
+  );
+  check(
+    (await p.getByLabel('PR-0039 Cobalt Biosupply account', exact).getAttribute('placeholder')) === 'Mixed: 2 accounts',
+    'The vendor row says how its items differ'
+  );
+  await shot(p, '43b-ledger-opened');
 
   // The account list opens on the layers, in order, with the line's own category first.
   const account = p.getByLabel('PR-0039 row 1 account', exact);
@@ -726,39 +794,54 @@ try {
   await p.keyboard.press('Enter');
   await p.waitForFunction(() => document.querySelector('input[aria-label="PR-0039 row 1 account"]').value === '6180 Office Supplies');
   check(true, 'The arrow keys and Enter choose an account');
-  // Posting a line with no class is refused, and says which line (row 2 has none yet).
-  await p.getByLabel('Select PR-0039 row 2', exact).check();
+
+  // An account chosen on the vendor row is set on every item of it.
+  const groupAccount = p.getByLabel('PR-0039 Cobalt Biosupply account', exact);
+  await groupAccount.click();
+  await p.locator('.ctx-combo-option', { hasText: '6182 R&D Materials & Supplies' }).first().click();
+  await p.waitForFunction(
+    () =>
+      document.querySelector('input[aria-label="PR-0039 row 1 account"]').value === '6182 R&D Materials & Supplies' &&
+      document.querySelector('input[aria-label="PR-0039 row 2 account"]').value === '6182 R&D Materials & Supplies'
+  );
+  check(
+    (await groupAccount.inputValue()) === '6182 R&D Materials & Supplies',
+    'An account chosen on the vendor row is set on every item, and the row shows it'
+  );
+
+  // Posting an entry with an item that has no class is refused, and says which line (row 2 has none yet).
+  await p.getByLabel('Select PR-0039 Cobalt Biosupply', exact).check();
   await p.getByRole('button', { name: /Mark 1 selected Posted/ }).click();
   await p.getByText('PR-0039 row 2: choose a class before posting').waitFor();
-  check(true, 'Posting a line with no class is refused, naming the line');
+  check(true, 'Posting an entry with an item that has no class is refused, naming the line');
   check((await p.getByLabel('PR-0039 row 1 class', exact).inputValue()) === '5.0 Internal R&D', 'A class chosen before is shown');
-  // Choose a class from the list, then post.
-  const klass = p.getByLabel('PR-0039 row 2 class', exact);
+  // Choose a class on the vendor row: it is set on both items. Then post.
+  const klass = p.getByLabel('PR-0039 Cobalt Biosupply class', exact);
   await klass.click();
   await p.locator('.ctx-combo-option', { hasText: '1.0 Grants:1.01 NSF Phase 1 SBIR' }).click();
-  await p.waitForFunction(() => document.querySelector('input[aria-label="PR-0039 row 2 class"]').value === '1.0 Grants:1.01 NSF Phase 1 SBIR');
-  check(true, 'A class is chosen from the list');
+  await p.waitForFunction(
+    () =>
+      document.querySelector('input[aria-label="PR-0039 row 1 class"]').value === '1.0 Grants:1.01 NSF Phase 1 SBIR' &&
+      document.querySelector('input[aria-label="PR-0039 row 2 class"]').value === '1.0 Grants:1.01 NSF Phase 1 SBIR'
+  );
+  check(true, 'A class chosen on the vendor row is set on both items');
   await p.getByRole('button', { name: /Mark 1 selected Posted/ }).click();
-  await p.getByText('Marked 1 line Posted.').waitFor();
-  await p.getByRole('tab', { name: /^Not posted \(4\)/ }).waitFor();
-  check(true, 'Marking a line Posted moves it out of Not posted');
+  await p.getByText('Marked 1 entry Posted.').waitFor();
+  await p.getByRole('tab', { name: /^Not posted \(2\)/ }).waitFor();
+  check(true, 'Marking an entry Posted moves it out of Not posted');
   await p.getByRole('tab', { name: /^Posted \(3\)/ }).click();
   check(
-    await p
-      .getByRole('row', { name: /PR-0039/ })
-      .first()
-      .getByText('Posted', exact)
-      .first()
-      .isVisible(),
-    'The posted line shows in the Posted tab'
+    await p.locator('tr.ctx-ledger-group', { hasText: 'PR-0039' }).getByText('Posted', exact).first().isVisible(),
+    'The posted entry shows in the Posted tab'
   );
-  check(await p.getByLabel('PR-0039 row 2 class', exact).isDisabled(), 'A Posted line is locked');
+  check(await p.getByLabel('PR-0039 Cobalt Biosupply class', exact).isDisabled(), 'A Posted entry is locked');
+  check(await p.getByLabel('PR-0039 row 2 class', exact).isDisabled(), 'Each item of a Posted entry is locked');
   await shot(p, '45-ledger-posted');
   // Set it back, and it can be changed again.
-  await p.getByLabel('Select PR-0039 row 2', exact).check();
+  await p.getByLabel('Select PR-0039 Cobalt Biosupply', exact).check();
   await p.getByRole('button', { name: /back to Not posted/ }).click();
-  await p.getByText('Set 1 line back to Not posted.').waitFor();
-  check(true, 'A Posted line can be set back to Not posted');
+  await p.getByText('Set 1 entry back to Not posted.').waitFor();
+  check(true, 'A Posted entry can be set back to Not posted');
   // The polish (P-060): a note, the changed-since-posted warning, narrower looks, sorting, the sidebar count, apply to selected.
   await p.getByRole('tab', { name: /^Posted \(2\)/ }).click();
   check(
@@ -766,7 +849,7 @@ try {
       .getByText(/Changed since posted: was \$/)
       .first()
       .isVisible(),
-    'A posted line whose amount changed says so, with both amounts'
+    'A posted entry with a line whose amount changed says so'
   );
   check(await p.getByText(/1 posted line has changed since it was posted/).isVisible(), 'The Ledger warns at the top about the changed line');
   await p.getByRole('tab', { name: /^Not posted/ }).click();
@@ -777,34 +860,37 @@ try {
   check((await noteBox.inputValue()) === 'Split with the next line', 'A note is kept after Enter');
   await p.getByRole('tab', { name: /^Posted \(/ }).click();
   const postedNote = p.locator('.ctx-ledger-note').first();
-  check(!(await postedNote.isDisabled()), 'A note can be written on a Posted line');
+  check(!(await postedNote.isDisabled()), 'A note can be written on a Posted item');
   await p.getByRole('button', { name: 'Show it' }).click();
-  check((await p.locator('.ctx-ledger-table tbody tr').count()) === 1, 'Show it narrows the Ledger to the one changed line');
+  check((await p.locator('.ctx-ledger-table tbody tr').count()) === 1, 'Show it narrows the Ledger to the one entry with a changed line');
   await shot(p, '46-ledger-changed');
   await p.getByLabel('Show only', exact).selectOption('any');
   await p.getByRole('tab', { name: /^Not posted/ }).click();
   const needsClass = await p.getByLabel('Show only', exact).locator('option', { hasText: 'Needs a class' }).textContent();
-  check(/Needs a class \(\d+\)/.test(needsClass ?? ''), 'The Show only list counts the lines that need a class', needsClass ?? '');
+  check(/Needs a class \(\d+\)/.test(needsClass ?? ''), 'The Show only list counts the entries that need a class', needsClass ?? '');
   await p.getByLabel('Show only', exact).selectOption('needsClass');
-  const needing = await p.locator('.ctx-ledger-table tbody tr').count();
-  check(needing > 0 && `Needs a class (${needing})` === needsClass, 'Show only Needs a class lists exactly those lines');
+  const needing = await p.locator('tr.ctx-ledger-group').count();
+  check(needing > 0 && `Needs a class (${needing})` === needsClass, 'Show only Needs a class lists exactly those entries');
   await p.getByLabel('Show only', exact).selectOption('any');
   await p.getByLabel('Sort by', exact).selectOption('amount');
-  const amounts = (await p.locator('.ctx-ledger-table tbody tr td.num').allTextContents()).map((t) => Number(t.replace(/[^0-9.]/g, '').slice(0, 12) || 0));
-  check(amounts.length > 1 && amounts[0] >= amounts[1], 'Sort by amount puts the largest line first');
+  const amounts = (await p.locator('tr.ctx-ledger-group .ctx-ledger-total').allTextContents()).map((t) => Number(t.replace(/[^0-9.]/g, '')));
+  check(amounts.length > 1 && amounts[0] >= amounts[1], 'Sort by amount puts the largest entry first');
   await p.getByLabel('Sort by', exact).selectOption('request');
   const badge = await p.locator('.ctx-nav-count').first().textContent();
-  check(/\d/.test(badge ?? ''), 'The sidebar shows how many lines are still to post', badge ?? '');
-  // Apply to selected: one class to every line shown, and Posted lines are left out.
-  await p.getByLabel('Select all lines shown', exact).check();
-  const bulkClass = p.getByLabel('Class for the selected lines', exact);
+  check(/\d/.test(badge ?? ''), 'The sidebar shows how many entries are still to post', badge ?? '');
+  // Apply to selected: one class to every item of every entry shown, and Posted items are left out.
+  await p.getByLabel('Select all entries shown', exact).check();
+  const bulkClass = p.getByLabel('Class for the selected entries', exact);
   await bulkClass.click();
   await p.locator('.ctx-combo-option', { hasText: '5.0 Internal R&D' }).first().click();
   await shot(p, '47-ledger-apply-to-selected', false);
   await p.getByRole('button', { name: /^Apply to \d+$/ }).click();
-  await p.getByText(/^Updated \d+ lines?\.$/).waitFor();
-  check((await p.getByLabel('PR-0039 row 2 class', exact).inputValue()) === '5.0 Internal R&D', 'Apply to selected gives every selected line the chosen class');
-  // The download is a file named for the day.
+  await p.getByText(/^Updated \d+ entr(y|ies)\.$/).waitFor();
+  check(
+    (await p.getByLabel('PR-0039 row 2 class', exact).inputValue()) === '5.0 Internal R&D',
+    'Apply to selected gives every item of every selected entry the chosen class'
+  );
+  // The download is a file named for the day, and still lists every line.
   await p.getByRole('tab', { name: /^All/ }).click();
   const xlsx = p.waitForEvent('download');
   await p.getByRole('button', { name: 'Download Excel' }).click();

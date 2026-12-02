@@ -20,6 +20,6 @@ describe('where the files sit on the Purchases step (travel D-033)', () => {
 
   it('uses the same widths as the stylesheet', () => {
     expect(THEME_CSS).toContain(`min-width: ${GRID_MIN_WIDTH_PX}px`);
-    expect(THEME_CSS).toContain(`grid-template-columns: minmax(0, 1fr) ${SIDE_FILES_WIDTH_PX}px; gap: ${LAYOUT_GAP_PX}px`);
+    expect(THEME_CSS).toContain(`grid-template-columns: minmax(0, 1fr) var(--ctx-files-w, ${SIDE_FILES_WIDTH_PX}px); gap: ${LAYOUT_GAP_PX}px`);
   });
 });
